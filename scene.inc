@@ -235,15 +235,15 @@ pose_57:
 pose_58:
     .db 159
     .dw 64
-    .db 242,129
+    .db 242,133
 pose_59:
     .db 159
     .dw 66
-    .db 242,129
+    .db 242,133
 pose_60:
     .db 159
     .dw 68
-    .db 250,128
+    .db 250,132
 pose_61:
     .db 159
     .dw 70
@@ -279,15 +279,15 @@ pose_68:
 pose_69:
     .db 159
     .dw 16448
-    .db 14,129
+    .db 14,133
 pose_70:
     .db 159
     .dw 16450
-    .db 14,129
+    .db 14,133
 pose_71:
     .db 159
     .dw 16452
-    .db 6,128
+    .db 6,132
 pose_72:
     .db 159
     .dw 16454
@@ -331,11 +331,11 @@ pose_81:
 pose_82:
     .db 159
     .dw 90
-    .db 248,128
+    .db 248,132
 pose_83:
     .db 159
     .dw 92
-    .db 254,128
+    .db 254,132
 pose_84:
     .db 159
     .dw 94
@@ -403,11 +403,11 @@ pose_99:
 pose_100:
     .db 159
     .dw 16474
-    .db 8,128
+    .db 8,132
 pose_101:
     .db 159
     .dw 16476
-    .db 2,128
+    .db 2,132
 pose_102:
     .db 159
     .dw 16478
@@ -1130,508 +1130,14 @@ input_start = pose_277
 hold_pose = pose_280
 strike_end = scene_end
 scratch = 24320
-world_prince_ready_left:
-    .db 159
-    .dw 32768
-world_prince_ready_right:
-    .db 159
-    .dw 49152
-world_guard_ready_left:
-    .db 159
-    .dw 32770
-world_guard_ready_right:
-    .db 159
-    .dw 49154
-world_prince_draw_left:
-    .db 159
-    .dw 32772
-    .db 159
-    .dw 32774
-    .db 159
-    .dw 32776
-    .db 159
-    .dw 32778
-    .db 159
-    .dw 32780
-    .db 159
-    .dw 32782
-world_prince_draw_right:
-    .db 159
-    .dw 49156
-    .db 159
-    .dw 49158
-    .db 159
-    .dw 49160
-    .db 159
-    .dw 49162
-    .db 159
-    .dw 49164
-    .db 159
-    .dw 49166
-world_prince_attack_left:
-    .db 159
-    .dw 32784
-    .db 159
-    .dw 32786
-    .db 159
-    .dw 32788
-    .db 159
-    .dw 32790
-    .db 159
-    .dw 32792
-    .db 159
-    .dw 32794
-    .db 159
-    .dw 32796
-    .db 159
-    .dw 32798
-world_prince_attack_right:
-    .db 159
-    .dw 49168
-    .db 159
-    .dw 49170
-    .db 159
-    .dw 49172
-    .db 159
-    .dw 49174
-    .db 159
-    .dw 49176
-    .db 159
-    .dw 49178
-    .db 159
-    .dw 49180
-    .db 159
-    .dw 49182
-world_guard_attack_left:
-    .db 159
-    .dw 32800
-    .db 159
-    .dw 32802
-    .db 159
-    .dw 32804
-    .db 159
-    .dw 32806
-    .db 159
-    .dw 32808
-    .db 159
-    .dw 32810
-    .db 159
-    .dw 32812
-    .db 159
-    .dw 32814
-world_guard_attack_right:
-    .db 159
-    .dw 49184
-    .db 159
-    .dw 49186
-    .db 159
-    .dw 49188
-    .db 159
-    .dw 49190
-    .db 159
-    .dw 49192
-    .db 159
-    .dw 49194
-    .db 159
-    .dw 49196
-    .db 159
-    .dw 49198
-world_prince_block_left:
-    .db 159
-    .dw 32816
-    .db 159
-    .dw 32818
-world_prince_block_right:
-    .db 159
-    .dw 49200
-    .db 159
-    .dw 49202
-world_prince_hurt_left:
-    .db 159
-    .dw 32820
-    .db 159
-    .dw 32822
-    .db 159
-    .dw 32824
-    .db 159
-    .dw 32796
-    .db 159
-    .dw 32798
-world_prince_hurt_right:
-    .db 159
-    .dw 49204
-    .db 159
-    .dw 49206
-    .db 159
-    .dw 49208
-    .db 159
-    .dw 49180
-    .db 159
-    .dw 49182
-world_guard_hurt_left:
-    .db 159
-    .dw 32826
-    .db 159
-    .dw 32828
-    .db 159
-    .dw 32830
-    .db 159
-    .dw 32812
-    .db 159
-    .dw 32814
-world_guard_hurt_right:
-    .db 159
-    .dw 49210
-    .db 159
-    .dw 49212
-    .db 159
-    .dw 49214
-    .db 159
-    .dw 49196
-    .db 159
-    .dw 49198
-world_prince_dead_left:
-    .db 159
-    .dw 32832
-    .db 159
-    .dw 32834
-    .db 159
-    .dw 32836
-    .db 159
-    .dw 32838
-    .db 159
-    .dw 32840
-    .db 159
-    .dw 32842
-world_prince_dead_right:
-    .db 159
-    .dw 49216
-    .db 159
-    .dw 49218
-    .db 159
-    .dw 49220
-    .db 159
-    .dw 49222
-    .db 159
-    .dw 49224
-    .db 159
-    .dw 49226
-world_guard_dead_left:
-    .db 159
-    .dw 32844
-    .db 159
-    .dw 32846
-    .db 159
-    .dw 32848
-    .db 159
-    .dw 32850
-    .db 159
-    .dw 32852
-    .db 159
-    .dw 32854
-world_guard_dead_right:
-    .db 159
-    .dw 49228
-    .db 159
-    .dw 49230
-    .db 159
-    .dw 49232
-    .db 159
-    .dw 49234
-    .db 159
-    .dw 49236
-    .db 159
-    .dw 49238
-world_prince_pickup_left:
-    .db 159
-    .dw 32856
-    .db 159
-    .dw 32858
-    .db 159
-    .dw 32860
-    .db 159
-    .dw 32862
-    .db 159
-    .dw 32862
-    .db 159
-    .dw 32864
-    .db 159
-    .dw 32866
-    .db 159
-    .dw 32868
-    .db 159
-    .dw 32870
-    .db 159
-    .dw 32872
-    .db 159
-    .dw 32874
-    .db 159
-    .dw 32876
-    .db 159
-    .dw 32878
-    .db 159
-    .dw 32880
-world_prince_pickup_right:
-    .db 159
-    .dw 49240
-    .db 159
-    .dw 49242
-    .db 159
-    .dw 49244
-    .db 159
-    .dw 49246
-    .db 159
-    .dw 49246
-    .db 159
-    .dw 49248
-    .db 159
-    .dw 49250
-    .db 159
-    .dw 49252
-    .db 159
-    .dw 49254
-    .db 159
-    .dw 49256
-    .db 159
-    .dw 49258
-    .db 159
-    .dw 49260
-    .db 159
-    .dw 49262
-    .db 159
-    .dw 49264
-world_prince_crouch_left:
-    .db 159
-    .dw 32860
-world_prince_crouch_right:
-    .db 159
-    .dw 49244
-world_prince_drink_left:
-    .db 159
-    .dw 32882
-    .db 159
-    .dw 32884
-    .db 159
-    .dw 32886
-    .db 159
-    .dw 32888
-    .db 159
-    .dw 32890
-    .db 159
-    .dw 32892
-    .db 159
-    .dw 32894
-    .db 159
-    .dw 32896
-    .db 159
-    .dw 32898
-world_prince_drink_right:
-    .db 159
-    .dw 49266
-    .db 159
-    .dw 49268
-    .db 159
-    .dw 49270
-    .db 159
-    .dw 49272
-    .db 159
-    .dw 49274
-    .db 159
-    .dw 49276
-    .db 159
-    .dw 49278
-    .db 159
-    .dw 49280
-    .db 159
-    .dw 49282
-world_fall_left:
-    .db 159
-    .dw 32900
-    .db 0,129
-    .db 159
-    .dw 32902
-    .db 0,129
-    .db 159
-    .dw 32904
-    .db 0,129
-    .db 159
-    .dw 32906
-    .db 0,129
-    .db 159
-    .dw 32908
-    .db 0,129
-world_fall_left_end:
-world_fall_right:
-    .db 159
-    .dw 49284
-    .db 0,129
-    .db 159
-    .dw 49286
-    .db 0,129
-    .db 159
-    .dw 49288
-    .db 0,129
-    .db 159
-    .dw 49290
-    .db 0,129
-    .db 159
-    .dw 49292
-    .db 0,129
-world_fall_right_end:
-world_ledge_left:
-    .db 159
-    .dw 32910
-    .db 0,129
-world_ledge_left_end:
-world_ledge_right:
-    .db 159
-    .dw 49294
-    .db 0,129
-world_ledge_right_end:
-world_climb_left:
-    .db 159
-    .dw 32912
-    .db 0,129
-    .db 159
-    .dw 32914
-    .db 0,129
-    .db 159
-    .dw 32916
-    .db 0,129
-    .db 159
-    .dw 32918
-    .db 0,129
-    .db 159
-    .dw 32920
-    .db 0,129
-    .db 159
-    .dw 32922
-    .db 0,129
-    .db 150
-    .dw 32924
-    .db 0,129
-    .db 150
-    .dw 32926
-    .db 0,129
-    .db 150
-    .dw 32928
-    .db 0,129
-    .db 150
-    .dw 32930
-    .db 0,129
-    .db 150
-    .dw 32932
-    .db 0,129
-    .db 150
-    .dw 32934
-    .db 0,129
-    .db 150
-    .dw 32936
-    .db 0,129
-    .db 150
-    .dw 32938
-    .db 0,129
-    .db 150
-    .dw 32940
-    .db 0,129
-    .db 150
-    .dw 32942
-    .db 0,129
-    .db 150
-    .dw 32944
-    .db 0,129
-world_climb_left_end:
-world_climb_right:
-    .db 159
-    .dw 49296
-    .db 0,129
-    .db 159
-    .dw 49298
-    .db 0,129
-    .db 159
-    .dw 49300
-    .db 0,129
-    .db 159
-    .dw 49302
-    .db 0,129
-    .db 159
-    .dw 49304
-    .db 0,129
-    .db 159
-    .dw 49306
-    .db 0,129
-    .db 168
-    .dw 49308
-    .db 0,129
-    .db 168
-    .dw 49310
-    .db 0,129
-    .db 168
-    .dw 49312
-    .db 0,129
-    .db 168
-    .dw 49314
-    .db 0,129
-    .db 168
-    .dw 49316
-    .db 0,129
-    .db 168
-    .dw 49318
-    .db 0,129
-    .db 168
-    .dw 49320
-    .db 0,129
-    .db 168
-    .dw 49322
-    .db 0,129
-    .db 168
-    .dw 49324
-    .db 0,129
-    .db 168
-    .dw 49326
-    .db 0,129
-    .db 168
-    .dw 49328
-    .db 0,129
-world_climb_right_end:
-world_prince_advance_left:
-    .db 156
-    .dw 32946
-    .db 149
-    .dw 32948
-    .db 149
-    .dw 32950
-world_prince_advance_right:
-    .db 162
-    .dw 49330
-    .db 169
-    .dw 49332
-    .db 169
-    .dw 49334
-world_guard_advance_left:
-    .db 156
-    .dw 32952
-    .db 149
-    .dw 32954
-    .db 149
-    .dw 32956
-world_guard_advance_right:
-    .db 162
-    .dw 49336
-    .db 169
-    .dw 49338
-    .db 169
-    .dw 49340
-world_prince_retreat_left:
-    .db 164
-    .dw 32958
-    .db 168
-    .dw 32960
-world_prince_retreat_right:
-    .db 154
-    .dw 49342
-    .db 150
-    .dw 49344
+world_bump_back = 7
+world_pose_hard = 4
+world_crouch_offsets:
+    .db 2,5,5,2,2,5,9,12
+world_standup_offsets:
+    .db 2,2,5,5,7,7,7,0,0,0
+world_hardbump_offsets:
+    .db 254,249,253,253,254,254,2,2,3,3,3,253,253,253
 walk_left_idle = pose_0
 walk_right_idle = pose_1
 walk_initial_dx = 125
@@ -1722,8 +1228,59 @@ phase_slots:
     .db 225,128
     .db 226,128
     .db 227,128
-level1_edd = 224
-level1_tiles = 64315
+world_action_bank = 226
+world_prince_ready_left = 60997
+world_guard_ready_left = 61000
+world_prince_draw_left = 61003
+world_prince_attack_left = 61021
+world_guard_attack_left = 61045
+world_prince_block_left = 61069
+world_prince_hurt_left = 61075
+world_guard_hurt_left = 61090
+world_prince_dead_left = 61105
+world_guard_dead_left = 61123
+world_prince_pickup_left = 61141
+world_prince_crouch_left = 61183
+world_prince_standup_left = 61207
+world_prince_bump_left = 61237
+world_prince_hardbump_left = 61246
+world_prince_drink_left = 61288
+world_fall_left = 61315
+world_fall_left_end = 61340
+world_ledge_left = 61340
+world_ledge_left_end = 61345
+world_climb_left = 61345
+world_climb_left_end = 61430
+world_prince_advance_left = 61430
+world_guard_advance_left = 61439
+world_prince_retreat_left = 61448
+world_prince_ready_right = 60647
+world_guard_ready_right = 60650
+world_prince_draw_right = 60653
+world_prince_attack_right = 60671
+world_guard_attack_right = 60695
+world_prince_block_right = 60719
+world_prince_hurt_right = 60725
+world_guard_hurt_right = 60740
+world_prince_dead_right = 60755
+world_guard_dead_right = 60773
+world_prince_pickup_right = 60791
+world_prince_crouch_right = 60833
+world_prince_standup_right = 60857
+world_prince_bump_right = 60887
+world_prince_hardbump_right = 60896
+world_prince_drink_right = 60938
+world_fall_right = 60965
+world_fall_right_end = 60990
+world_ledge_right = 60990
+world_ledge_right_end = 60995
+world_climb_right = 60995
+world_climb_right_end = 61080
+world_prince_advance_right = 61080
+world_guard_advance_right = 61089
+world_prince_retreat_right = 61098
+level1_edd = 227
+level1_tiles = 62247
 world_object_bytes = 176
 world_row_stride = 82
 world_floor_contact_x = 9
@@ -1831,133 +1388,112 @@ world_button_links:
     .db 23,25,5,1
     .db 0
 world_guard_map:
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 188,1,1,3
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 164,0,1,3
-    .db 0,0,0,0
-    .db 0,0,0,0
-    .db 0,0,0,0
+    .db 3,188,1,1,3
+    .db 21,164,0,1,3
+    .db 0
 world_patch_table:
     .db 1,2,224
-    .dw 65035
-    .db 1,128,226
-    .dw 63920
-    .db 2,128,226
-    .dw 62561
-    .db 4,139,226
-    .dw 63038
-    .db 5,32,227
-    .dw 62579
-    .db 5,33,227
-    .dw 63480
-    .db 5,1,224
-    .dw 61757
-    .db 5,34,227
-    .dw 63248
-    .db 5,2,226
-    .dw 61589
-    .db 5,129,227
-    .dw 58753
+    .dw 60181
+    .db 1,128,224
+    .dw 62999
+    .db 2,128,224
+    .dw 61640
+    .db 4,139,224
+    .dw 62117
+    .db 5,32,225
+    .dw 60145
+    .db 5,33,225
+    .dw 60921
+    .db 5,1,226
+    .dw 63805
+    .db 5,34,225
+    .dw 60689
+    .db 5,2,224
+    .dw 60668
+    .db 5,129,224
+    .dw 64978
     .db 6,4,224
-    .dw 65035
-    .db 6,35,227
-    .dw 63807
-    .db 6,129,226
-    .dw 65129
-    .db 6,96,227
-    .dw 60446
-    .db 6,97,227
-    .dw 61936
+    .dw 60181
+    .db 6,35,225
+    .dw 61248
+    .db 6,129,224
+    .dw 64208
+    .db 6,96,225
+    .dw 58436
+    .db 6,97,226
+    .dw 65300
     .db 7,36,227
-    .dw 62879
-    .db 7,130,224
-    .dw 63252
-    .db 7,131,226
-    .dw 62076
-    .db 7,3,226
-    .dw 61589
-    .db 7,132,226
-    .dw 63481
+    .dw 65399
+    .db 7,130,227
+    .dw 61184
+    .db 7,131,224
+    .dw 61155
+    .db 7,3,224
+    .dw 60668
+    .db 7,132,224
+    .dw 62560
     .db 8,3,224
-    .dw 65035
-    .db 8,37,227
-    .dw 63004
-    .db 8,4,226
-    .dw 61589
-    .db 8,133,226
-    .dw 60521
-    .db 8,38,227
-    .dw 63365
-    .db 9,39,227
-    .dw 63589
-    .db 9,254,224
-    .dw 59648
-    .db 10,98,227
-    .dw 60948
-    .db 10,99,227
-    .dw 61446
-    .db 11,133,226
-    .dw 59972
-    .db 12,134,226
-    .dw 59337
-    .db 12,135,226
-    .dw 64343
-    .db 12,40,227
-    .dw 63698
-    .db 12,5,226
-    .dw 61589
-    .db 12,136,227
-    .dw 58368
-    .db 12,100,227
-    .dw 60697
-    .db 13,101,227
-    .dw 62171
-    .db 14,132,227
-    .dw 59098
-    .db 14,102,227
-    .dw 61197
-    .db 14,103,227
-    .dw 61693
-    .db 15,255,227
-    .dw 63129
-    .db 16,104,227
-    .dw 59788
-    .db 16,136,227
-    .dw 59443
-    .db 17,137,226
-    .dw 58624
-    .db 17,138,226
-    .dw 64736
-    .db 19,105,227
-    .dw 60117
+    .dw 60181
+    .db 8,37,225
+    .dw 60445
+    .db 8,4,224
+    .dw 60668
+    .db 8,133,227
+    .dw 64864
+    .db 8,38,225
+    .dw 60806
+    .db 9,39,225
+    .dw 61030
+    .db 9,254,226
+    .dw 61696
+    .db 10,98,225
+    .dw 58938
+    .db 10,99,225
+    .dw 59436
+    .db 11,133,227
+    .dw 64315
+    .db 12,134,227
+    .dw 63680
+    .db 12,135,224
+    .dw 63422
+    .db 12,40,225
+    .dw 61139
+    .db 12,5,224
+    .dw 60668
+    .db 12,136,224
+    .dw 64593
+    .db 12,100,225
+    .dw 58687
+    .db 13,101,225
+    .dw 59926
+    .db 14,132,225
+    .dw 57088
+    .db 14,102,225
+    .dw 59187
+    .db 14,103,225
+    .dw 59683
+    .db 15,255,225
+    .dw 60570
+    .db 16,104,225
+    .dw 57778
+    .db 16,136,225
+    .dw 57433
+    .db 17,137,227
+    .dw 62967
+    .db 17,138,224
+    .dw 63815
+    .db 19,105,225
+    .dw 58107
     .db 20,5,224
-    .dw 65035
-    .db 20,41,227
-    .dw 62734
-    .db 20,139,226
-    .dw 61056
-    .db 20,42,227
-    .dw 63914
-    .db 24,106,227
-    .dw 62390
+    .dw 60181
+    .db 20,41,225
+    .dw 60300
+    .db 20,139,224
+    .dw 59648
+    .db 20,42,225
+    .dw 61355
+    .db 24,106,224
+    .dw 65323
     .db 0
 world_floor_spans:
     .db 91,200,8,103,104,224,19,247,8,247,34,103,115,175,34,185,211,247,67,199,11,89,130,247,91,128,66,247,8,127,91,224,162,247,19,114,139,224,18,41,34,224,91,199,206,247,43,80,34,152,8,113,163,247,34,80,115,128,8,247,91,186,187,247,154,247,154,247,43,151,8,31,38,79,91,247,115,247,34,176,82,176,115,247,34,247,19,247,34,247,154,247,178,247,8,151,19,200
@@ -1965,8 +1501,8 @@ world_floor_span_index:
     .db 0,1,2,3,3,4,4,4,5,5,5,6,7,9,9,10,12,12,13,14,15,16,17,19,19,20,21,21,22,23,24,24,24,25,27,28,29,30,30,30,31,31,32,33,34,35,36,37,38,39,40,41,41,42,42,42,43,43,43,44,44,45,45,45,46,46,46,46,47,48,48,49,49
 walk_room_1:
     .dw level1_tiles + 0,walk_room_5,0
-    .db 225
-    .dw 57088,4453,293
+    .db 5
+    .dw 18,4453,293
     .db 0
     .dw 0,walk_room_2
     .db 1
@@ -2014,8 +1550,8 @@ walk_room_7:
     .db 7
 walk_room_8:
     .dw level1_tiles + 210,walk_room_7,walk_room_6
-    .db 4
-    .dw 25,3731,224
+    .db 225
+    .dw 61462,3731,224
     .db 0
     .dw walk_room_21,walk_room_11
     .db 8
