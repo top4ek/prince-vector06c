@@ -3836,6 +3836,7 @@ load_bank: .db 0
 .endif
 .if WORLD
     .include "world_seam.inc"
+    .include "world_patches_early.inc"
 .endif
 .if !PHASE_CACHE || HYBRID_STRIKE || WALK_PROBE
     .include "shift.inc"

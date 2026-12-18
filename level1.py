@@ -232,6 +232,7 @@ class RoomAsset:
     background: bytes       # pack_room RLE for draw_background
     coverage: bytes         # full-256-row foreground blob
     patches: dict           # (room, block) -> patch bytes
+    masks: dict             # (room, block) -> per-frame row-major opacity rows
 
 
 @dataclass(frozen=True)
@@ -596,11 +597,11 @@ def decode_patch(patch):
     top and height are returned as ``None``.
     """
     version, kind, byte_col, top, width, height, count = patch[:7]
-    if version not in (1, 2):
+    if version < 128 and version not in (0, 1, 2, 3):
         raise ValueError(f'unsupported patch version {version}')
     offset = 7
     frames = []
-    planes_per_frame = 3 if version == 1 and kind == 1 else 2
+    planes_per_frame = 3 if version != 2 and kind == 1 else 2
     for _ in range(count):
         if version == 2:
             frame_top, frame_height = patch[offset], patch[offset + 1]
@@ -1082,20 +1083,39 @@ def _plate_patch(pixels, byte_col, floor, opener=False):
     ``floor`` is the tile's floor-prop top.  The nine-row rectangle starts
     three rows above the walking line, so the released frame shows the slab
     raised and the pressed frame (``opener``: plain floor) shows it sunk.
+    Returns the encoded patch and each frame's opaque pixel rows in VRAM
+    row order (bottom row first), aligned with plane columns.
     """
     width, height = 3, 9
     top = floor + (LANDING_Y - FLOOR_PROP_TOP) - PLATE_SINK
     x = byte_col * 8
     span = width * 8
     up, down = bytearray(pixels), bytearray(pixels)
+    slab_rows = []
     for row, line in enumerate(_plate_slab()):
         start = (top + row) * 256 + x
         up[start:start + span] = line
+        slab_rows.append(row)
         if not opener:
             pressed = start + PLATE_SINK * SCREEN_SIZE
             down[pressed:pressed + span] = line
-    return _patch(7, byte_col, top, width, height,
-                  tuple(_frame_from_screen(p, byte_col, top, width, height) for p in (up, down)))
+
+    def mask_rows(rows):
+        out = [bytearray(span) for _ in range(height)]
+        for row in rows:
+            # Screen row ``top + row`` is VRAM row ``dest_top + height - 1 - row``;
+            # decoded frame columns list rows bottom-to-top starting at dest_top.
+            dest_row = height - 1 - row
+            if 0 <= dest_row < height:
+                out[dest_row][:] = b'\1' * span
+        return tuple(bytes(row) for row in out)
+
+    up_mask = mask_rows(slab_rows)
+    down_mask = mask_rows(()) if opener else mask_rows(
+        tuple(row + PLATE_SINK for row in slab_rows))
+    patch = _patch(7, byte_col, top, width, height,
+                   tuple(_frame_from_screen(p, byte_col, top, width, height) for p in (up, down)))
+    return patch, (up_mask, down_mask)
 
 
 
@@ -1127,6 +1147,7 @@ def build_room_asset(room, inherited=(), incoming=()):
     background = pack_room(_planes(pixels, 2))
 
     patches = {}
+    masks = {}
     rects = []
     for gate, from_left in itertools.chain(((gate, False) for gate in room.gates),
                                           ((gate, True) for gate in inherited)):
@@ -1184,13 +1205,16 @@ def build_room_asset(room, inherited=(), incoming=()):
         row, col = divmod(block, 10)
         byte_col = (ROOM_X + TILE_WIDTH * col) // 8
         row_top = ROOM_TOP + ROW_HEIGHT * row
-        patches[(room.number, block)] = (
-            _spike_patch(pixels, byte_col, row_top) if kind == 2 else
-            _plate_patch(pixels, byte_col, row_top + FLOOR_PROP_TOP,
-                         opener=kind == UPRESS))
+        if kind == 2:
+            patches[(room.number, block)] = _spike_patch(pixels, byte_col, row_top)
+        else:
+            patch, mask_frames = _plate_patch(pixels, byte_col, row_top + FLOOR_PROP_TOP,
+                                               opener=kind == UPRESS)
+            patches[(room.number, block)] = patch
+            masks[(room.number, block)] = mask_frames
 
     coverage = _packed_mask(mask, rects)
-    return RoomAsset(room.number, background, coverage, patches)
+    return RoomAsset(room.number, background, coverage, patches, masks)
 
 
 # --------------------------------------------------------------------------

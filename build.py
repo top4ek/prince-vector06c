@@ -823,7 +823,9 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                 sources.extend((room, background + coverage)
                                for room, (background, coverage) in room_backgrounds.items())
             if world:
-                _, room_assets, patches = world
+                level_data, room_assets, patches = world
+                patches, overlaps = _prepare_world_overlaps(level_data, room_assets, patches)
+                world = level_data, room_assets, patches
                 sources.extend((key, patch) for key, patch in patches.items())
                 patch_addresses, room_addresses = {}, {}
             # Fill the tightest available window tail with each asset,
@@ -879,7 +881,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                     room_addresses[number] = 0xe0 + bank, 0x8000 + ends[bank]
                     ends[bank] += len(blob)
                 print(f'EDD room cache: {list(room_addresses)}')
-                scene.extend(_world_metadata(*world, patch_addresses, room_addresses))
+                scene.extend(_world_metadata(*world, patch_addresses, room_addresses, overlaps))
         scene.append(f'preload_banks = {len(disk) // 0x8000}')
         if walk_rooms or world:
             scene.append(f'walk_start_room = walk_room_{start_room}')
@@ -1004,7 +1006,198 @@ def _dos_room_assets(room, tile_origin, floor_row):
     return background, bytes(coverage) if len(coverage) > 32 else b''
 
 
-def _world_metadata(level, assets, patches, patch_addresses, room_addresses):
+def _world_selector_maps(level, patches):
+    gate_items = [(room.number, gate) for room in level.rooms.values() for gate in room.gates]
+    gates = {(room, gate.block): i for i, (room, gate) in enumerate(gate_items, 1)}
+    loose_tiles = [(room.number, tile.block) for room in level.rooms.values() for tile in room.loose]
+    loose = {tile: i for i, tile in enumerate(loose_tiles)}
+    plates = {key: i for i, key in enumerate(sorted(k for k, p in patches.items() if p[1] == 7))}
+    spikes = {key: i for i, key in enumerate(sorted(k for k, p in patches.items() if p[1] == 6))}
+    return gates, loose, plates, spikes
+
+
+def _world_patch_selector(key, patch, level, gates, loose, plates, spikes):
+    kind = patch[1]
+    if kind == 1:
+        owner = key if key in gates else (level.rooms[key[0]].left, key[1] + 9)
+        return gates[owner]
+    owner = key[1:] if len(key) == 3 else key
+    return {2: lambda: 254, 3: lambda: 255, 4: lambda: 128 + loose[owner],
+            6: lambda: 96 + spikes[key],
+            7: lambda: 32 + plates[key]}[kind]()
+
+
+def _patch_layer_frames(patch, masks=None):
+    """Decode a patch into per-frame tone and opacity grids in VRAM row order."""
+    kind, byte_col, top, width, height, frames = world_data.decode_patch(patch)
+    if top is not None:
+        frame_iter = ((top, height, planes) for planes in frames)
+    else:
+        frame_iter = ((frame_top, frame_height, planes)
+                      for frame_top, frame_height, planes in frames)
+    layers = []
+    for index, (dest_top, frame_height, planes) in enumerate(frame_iter):
+        tones = [bytearray(width * 8) for _ in range(frame_height)]
+        for col in range(width):
+            for row in range(frame_height):
+                p0, p1 = planes[0][col][row], planes[1][col][row]
+                for bit in range(8):
+                    tones[row][col * 8 + bit] = (
+                        ((p0 >> (7 - bit)) & 1) | (((p1 >> (7 - bit)) & 1) << 1))
+        if masks is not None and index < len(masks):
+            alpha = [bytearray(row) for row in masks[index]]
+        elif kind == 1:
+            alpha = []
+            for row in range(frame_height):
+                line = bytearray(width * 8)
+                for col in range(width):
+                    value = planes[2][col][row]
+                    for bit in range(8):
+                        if (value >> (7 - bit)) & 1:
+                            line[col * 8 + bit] = 1
+                alpha.append(line)
+        else:
+            alpha = [bytearray(b'\1') * (width * 8) for _ in range(frame_height)]
+        layers.append((dest_top, frame_height, tones, alpha))
+    return byte_col, width, layers
+
+
+def _combine_overlap_frames(lower_bc, lower_width, lower, upper_bc, upper_width, upper):
+    """Composite an upper patch frame over a lower full frame in their overlap."""
+    lower_top, lower_height, lower_tones, _ = lower
+    upper_top, upper_height, upper_tones, upper_alpha = upper
+    left = max(lower_bc, upper_bc)
+    right = min(lower_bc + lower_width, upper_bc + upper_width)
+    dest_top = max(lower_top, upper_top)
+    bottom = min(lower_top + lower_height, upper_top + upper_height)
+    if left >= right or dest_top >= bottom:
+        return None
+    width = right - left
+    height = bottom - dest_top
+    lower_x = (left - lower_bc) * 8
+    upper_x = (left - upper_bc) * 8
+    rows = []
+    for row in range(height):
+        global_row = dest_top + row
+        lower_row = lower_tones[global_row - lower_top]
+        upper_row = upper_tones[global_row - upper_top]
+        alpha_row = upper_alpha[global_row - upper_top]
+        out = bytearray(width * 8)
+        for x in range(width * 8):
+            out[x] = (upper_row[upper_x + x] if alpha_row[upper_x + x]
+                      else lower_row[lower_x + x])
+        rows.append(bytes(out))
+    return dest_top, height, rows
+
+
+def _encode_overlap_patch(byte_col, width, frames):
+    """Encode a version-2 patch from per-frame (dest_top, height, tone rows)."""
+    out = bytearray((2, 0, byte_col, 0, width, 0, len(frames)))
+    for dest_top, height, rows in frames:
+        if not (0 <= dest_top and dest_top + height <= 256):
+            raise SystemExit('Overlap correction leaves VRAM')
+        out.extend((dest_top, height))
+        for plane in (0, 1):
+            for col in range(width):
+                values = []
+                for row in range(height):
+                    value = 0
+                    source = rows[row]
+                    for bit in range(8):
+                        if (source[col * 8 + bit] >> plane) & 1:
+                            value |= 1 << (7 - bit)
+                    values.append(value)
+                for value, group in itertools.groupby(values):
+                    count = sum(1 for _ in group)
+                    while count:
+                        part = min(count, 255)
+                        out.extend((part, value))
+                        count -= part
+    return bytes(out)
+
+
+def _prepare_world_overlaps(level, assets, patches):
+    """Generate correction trailers and assets for overlapping patch rectangles.
+
+    Patch assets keep their original frame streams; overlapping patches gain
+    an appended trailer pointing at precomposed intersection strips, one per
+    object frame pair.  The trailer and pixels are derived from the decoded
+    patch rectangles, masks and actual layer frames.
+    """
+    gates, loose, plates, spikes = _world_selector_maps(level, patches)
+    decoded = {}
+    for key, patch in patches.items():
+        room = key[0]
+        masks = assets[room].masks.get(key) if room in assets else None
+        decoded[key] = _patch_layer_frames(patch, masks)
+    order = {key: index for index, key in enumerate(sorted(patches))}
+    by_room = {}
+    for key in patches:
+        by_room.setdefault(key[0], []).append(key)
+    neighbor = {}
+    for keys in by_room.values():
+        for i, k1 in enumerate(keys):
+            bc1, w1, frames1 = decoded[k1]
+            for k2 in keys[i + 1:]:
+                bc2, w2, frames2 = decoded[k2]
+                if max(bc1, bc2) >= min(bc1 + w1, bc2 + w2):
+                    continue
+                overlaps_rows = any(
+                    max(t1, t2) < min(t1 + h1, t2 + h2)
+                    for t1, h1, _, _ in frames1 for t2, h2, _, _ in frames2)
+                if not overlaps_rows:
+                    continue
+                if k1 in neighbor or k2 in neighbor:
+                    raise SystemExit(
+                        f'Patch {k1 if k1 in neighbor else k2} overlaps more than one neighbour')
+                neighbor[k1], neighbor[k2] = k2, k1
+
+    decorated = dict(patches)
+    descriptors = []
+    for pkey in sorted(neighbor):
+        qkey = neighbor[pkey]
+        p_bc, p_width, p_frames = decoded[pkey]
+        q_bc, q_width, q_frames = decoded[qkey]
+        left = max(p_bc, q_bc)
+        right = min(p_bc + p_width, q_bc + q_width)
+        if left >= right:
+            continue
+        width = right - left
+        p_lower = order[pkey] < order[qkey]
+
+        def combined(pf, qf):
+            fp, fq = p_frames[pf], q_frames[qf]
+            result = (_combine_overlap_frames(p_bc, p_width, fp, q_bc, q_width, fq)
+                      if p_lower else
+                      _combine_overlap_frames(q_bc, q_width, fq, p_bc, p_width, fp))
+            if result is None:
+                raise SystemExit(f'Overlap {pkey}/{qkey} has no common rows for frames {pf}/{qf}')
+            return result
+
+        original = patches[pkey]
+        descriptor_index = len(descriptors)
+        marker = 0x80 | (descriptor_index * 2)
+        if marker > 0xff:
+            raise SystemExit('Too many overlap descriptors')
+        trailer_length = 1 + 2 * len(p_frames)
+        blob = bytearray((marker,)) + original[1:] + bytes(trailer_length)
+        offsets = []
+        for pf in range(len(p_frames)):
+            offsets.append(len(blob))
+            frames = [combined(pf, qf) for qf in range(len(q_frames))]
+            blob.extend(_encode_overlap_patch(left, width, frames))
+        if any(offset > 0xffff for offset in offsets):
+            raise SystemExit('Overlap correction asset exceeds a 16-bit offset')
+        selector = _world_patch_selector(qkey, patches[qkey], level, gates, loose, plates, spikes)
+        trailer = bytes((selector,)) + b''.join(offset.to_bytes(2, 'little') for offset in offsets)
+        original_length = len(original)
+        blob[original_length:original_length + trailer_length] = trailer
+        decorated[pkey] = bytes(blob)
+        descriptors.append((pkey, original_length))
+    return decorated, descriptors
+
+
+def _world_metadata(level, assets, patches, patch_addresses, room_addresses, overlaps=()):
     def room_label(number):
         return f'walk_room_{number}' if number else '0'
 
@@ -1015,9 +1208,7 @@ def _world_metadata(level, assets, patches, patch_addresses, room_addresses):
     slammed = {(e.target_room, e.target_block) for e in level.events
                if (e.source_room, e.source_block) == (5, 2) and e.action < 0}
     gate_items = [(room.number, gate) for room in level.rooms.values() for gate in room.gates]
-    gates = {(room, gate.block): i for i, (room, gate) in enumerate(gate_items, 1)}
-    loose_tiles = [(room.number, tile.block) for room in level.rooms.values() for tile in room.loose]
-    loose = {tile: i for i, tile in enumerate(loose_tiles)}
+    gates, loose, plates, spikes = _world_selector_maps(level, patches)
     flasks = [p for room in level.rooms.values() for p in room.pickups if p.kind == world_data.FLASK]
     with Image.open(ROOT / 'art/dungeon/flask.png') as sprite:
         if sprite.mode != 'P' or sprite.width != 8 or sprite.height > world_data.LANDING_Y:
@@ -1033,8 +1224,6 @@ def _world_metadata(level, assets, patches, patch_addresses, room_addresses):
         + 255 - (world_data.ROOM_TOP + world_data.ROW_HEIGHT * p.row + world_data.LANDING_Y)
         for p in flasks
     ]
-    plates = {key: i for i, key in enumerate(sorted(k for k, p in patches.items() if p[1] == 7))}
-    spikes = {key: i for i, key in enumerate(sorted(k for k, p in patches.items() if p[1] == 6))}
     sword = level.sword
     object_bytes = (48 + 3 * len(gates) + len(loose) + 2 * len(plates) + len(flasks)
                     + 2 * len(spikes) + len(patches))
@@ -1087,17 +1276,14 @@ def _world_metadata(level, assets, patches, patch_addresses, room_addresses):
     result.append('world_patch_table:')
     for key, patch in sorted(patches.items()):
         bank, address = patch_addresses[key]
-        kind = patch[1]
-        if kind == 1:
-            owner = key if key in gates else (level.rooms[key[0]].left, key[1] + 9)
-            selector = gates[owner]
-        else:
-            owner = key[1:] if len(key) == 3 else key
-            selector = {2: lambda: 254, 3: lambda: 255, 4: lambda: 128 + loose[owner],
-                        6: lambda: 96 + spikes[key],
-                        7: lambda: 32 + plates[key]}[kind]()
+        selector = _world_patch_selector(key, patch, level, gates, loose, plates, spikes)
         result.extend((db((key[0], selector, bank)), f'    .dw {address}'))
     result.append(db((0,)))
+    result.append('world_overlap_table:')
+    if overlaps:
+        result.extend(f'    .dw {offset}' for _, offset in overlaps)
+    else:
+        result.append('    .dw 0')
 
     support_spans = []
     support_index = []
