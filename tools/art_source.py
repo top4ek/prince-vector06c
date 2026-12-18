@@ -1,19 +1,19 @@
 """Convert editable PNG artwork to sprite pixels and packed Vector graphics.
 
-``export_art.py`` records the Apple II extraction; the build never runs it.
+``tools.export_art`` records the Apple II extraction; the build never runs it.
 
 PNG palette index is the renderer's two-plane colour mask:
 ``0 = transparent, 1 = plane 0, 2 = plane 1, 3 = both planes``.
 For sprite sheets the RGB preview mirrors the hardware palette bytes from
-``prototype.asm``; only the index is meaningful to the build.
+``src/prototype.asm``; only the index is meaningful to the build.
 """
 from functools import lru_cache
 import itertools
-from pathlib import Path
 
 from PIL import Image
 
-ART = Path(__file__).resolve().parent / 'art'
+from .paths import ART
+
 COMBAT_PREVIEW = (0x00, 0x52, 0xFF, 0xA7)
 WALK_PREVIEW = (0x00, 0x65, 0xFF, 0xA7)
 GATE_PREVIEW = (0x00, 0xFF)
@@ -83,7 +83,7 @@ def actor_pixels(bank, image, anchor, bottom, direction, sword=False, walk=False
     """Screen pixels for one CHTAB image, matching the old ``pixels()`` helper.
 
     ``bank`` is a CHTAB suffix (``'1'``, ``'2'``, ``'3'``, ``'5'``, ``'7'``,
-    ``'4.GD'``).  ``'4.GD'`` is the enemy body, which ``art/guard/`` supplies
+    ``'4.GD'``).  ``'4.GD'`` is the enemy body, which ``assets/guard/`` supplies
     from the MS-DOS resource file instead of the Apple II guard conversion.
     The PNG stores source dots left-to-right and scanlines top-to-bottom;
     ``direction`` reproduces the Apple II mirroring just like the original code.
@@ -143,7 +143,7 @@ def health_markers():
     """Two planes per scanline, bottom first; spent then full for each side."""
     (width, height), tones = _read_tones(ART / 'hud' / 'health.png', COMBAT_PREVIEW)
     if (width, height) != (32, 7):
-        raise ValueError('art/hud/health.png must contain four 8×7 markers in a row')
+        raise ValueError('assets/hud/health.png must contain four 8×7 markers in a row')
     return bytes(sum(((tones[y * width + x + bit] >> plane) & 1) << (7 - bit)
                      for bit in range(8))
                  for x in range(0, width, 8) for y in range(height - 1, -1, -1)

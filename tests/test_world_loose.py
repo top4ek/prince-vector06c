@@ -1,6 +1,6 @@
 """Loose floor regression: rattle, collapse, hole.
 
-Run with ``python test_world_loose.py [path/to/boots.bin]`` after building.
+Run with ``python -m tests.test_world_loose [path/to/boots.bin]`` after building.
 Uses the agreed seam: the built FDD in v6emul, drive letters and screen
 frames. Memory writes only stage the Prince on the start room's bottom
 story; the pass criteria are the state the player sees and the pixels in
@@ -60,7 +60,7 @@ def run(proc, port):
             time.sleep(.025)
     sock.settimeout(20)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4}) +[^\n]*?\b(\w+):', listing, re.M | re.I)}
 

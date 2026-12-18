@@ -1,7 +1,7 @@
 """M1/M2/M3 motion regression: edge descent, ledge collision, run jump,
 air input, fall classes and lethal spikes.
 
-Run with ``python test_world_motion.py [path/to/boots.bin]`` after building.
+Run with ``python -m tests.test_world_motion [path/to/boots.bin]`` after building.
 
 Seam: the built FDD in v6emul with real arrow keys. Memory writes stage the
 room/story/position/facing and read diagnostics; success is the observable
@@ -57,7 +57,7 @@ def _check(proc, port):
             time.sleep(.025)
     sock.settimeout(20)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         lines = listing.splitlines()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',

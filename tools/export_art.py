@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """One-time export of the prototype's Apple II graphics into editable PNGs.
 
-Run from the project root:  python3 export_art.py
+Run from the project root:  python3 -m tools.export_art
 
-The build itself never calls this script.  It reads only ``art/`` through
-``art_source.py``.  Keep this file to document where the PNGs came from and to
+The build itself never calls this script.  It reads only ``assets/`` through
+``tools.art_source``.  Keep this file to document where the PNGs came from and to
 regenerate them from the original disks if the extraction ever needs auditing.
 
 Sources
@@ -15,23 +15,21 @@ Sources
 
 PNG palette index is the renderer's two-plane colour mask, not an RGB choice:
 0 = transparent, 1 = plane 0, 2 = plane 1, 3 = both planes.  The RGB values in
-the palette are a display preview only; ``art_source`` consumes the indices.
+the palette are a display preview only; ``tools.art_source`` consumes the indices.
 """
-from pathlib import Path
 import re
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parent
-POP = ROOT / 'apple2/01 POP Source'
-ART = ROOT / 'art'
-ACTOR_BANKS = ('1', '2', '3', '5', '7', '4.GD')  # every bank build.py can resolve
+from .paths import ART, POP
+
+ACTOR_BANKS = ('1', '2', '3', '5', '7', '4.GD')  # every bank tools.build can resolve
 WALK_BANKS = ('1', '2', '3', '5', '7')          # 4.GD is always combat-coloured
 SWORD_BANK = '3'
 GATE_IMAGES = tuple(range(0x38, 0x40)) + (0x37, 0x44)  # gate8b..gate8, gateB1, gatebotORA
 BLOCKED_TONES = (7, 9, 12, 13, 18, 20)
 
-# Preview palettes: index -> palette byte from prototype.asm's palette table.
+# Preview palettes: index -> palette byte from src/prototype.asm's palette table.
 COMBAT_PREVIEW = (0x00, 0x52, 0xFF, 0xA7)
 WALK_PREVIEW = (0x00, 0x65, 0xFF, 0xA7)
 

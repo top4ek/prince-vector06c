@@ -11,6 +11,8 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
+from .paths import BUILD
+
 
 OUTPUT = 0x4000
 
@@ -122,7 +124,7 @@ def _run(directory, case, program, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('build', nargs='?', default=Path(__file__).parent, type=Path)
+    parser.add_argument('build', nargs='?', default=BUILD, type=Path)
     parser.add_argument('--prince-only', action='store_true',
                         help='measure only the prince; the guard already has the desired phase')
     args = parser.parse_args()

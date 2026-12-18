@@ -10,7 +10,7 @@ source (EQ.S)::
     0x7A0  MAP       24*4     left, right, up, down room links
     0x800  INFO       256     start positions, then per-room guards
 
-Everything here is derived from the original bytes or from ``art/rooms``.
+Everything here is derived from the original bytes or from ``assets/rooms``.
 Nothing is synthetic at map level: all 24 rooms are the authentic level-1
 rooms, including the objects that live in them.
 
@@ -70,11 +70,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from room_codec import pack_room
-
-ROOT = Path(__file__).resolve().parent
-LEVEL1_PATH = ROOT / 'apple2/01 POP Source/Levels/LEVEL1'
-ROOMS_ART = ROOT / 'art/rooms'
+from .paths import ART, LEVEL1_PATH, ROOMS_ART
+from .room_codec import pack_room
 
 ROOM_IMAGE_SIZE = (240, 189)
 ROOM_X = 8
@@ -838,7 +835,7 @@ LOOSE_FRAMES = LOOSE_RATTLE_FRAME + 2
 
 @lru_cache(maxsize=1)
 def _loose_board_pixels():
-    path = ROOT / 'art/dungeon/loose.png'
+    path = ART / 'dungeon' / 'loose.png'
     with Image.open(path) as image:
         if image.size != (TILE_WIDTH, LOOSE_BOARD_ROWS):
             raise ValueError(f'{path}: expected {(TILE_WIDTH, LOOSE_BOARD_ROWS)}, got {image.size}')
@@ -1030,7 +1027,7 @@ def _spike_art(back, fore):
     # (exclusive bottom y=60 in the 63-line DOS row).
     tile = Image.new('RGBA', (32, SOURCE_ROW_HEIGHT))
     for resource in (back, fore):
-        with Image.open(ROOT / 'art/dungeon' / f'res{resource}.png') as image:
+        with Image.open(ART / 'dungeon' / f'res{resource}.png') as image:
             layer = image.convert('RGBA')
         tile.alpha_composite(layer, (0, 60 - SOURCE_CROP_TOP - layer.height))
     return tile.resize((TILE_WIDTH, ROW_HEIGHT), Image.Resampling.NEAREST)

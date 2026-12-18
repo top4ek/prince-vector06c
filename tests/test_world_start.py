@@ -1,6 +1,6 @@
 """Cold-boot right-run regression: support reaches the visible platform edge.
 
-Run with ``python test_world_start.py [path/to/boots.bin]`` after building.
+Run with ``python -m tests.test_world_start [path/to/boots.bin]`` after building.
 
 Seam: the built FDD in v6emul, real RIGHT key, no state writes.  The test
 loads the disk through its normal cold boot, holds only RIGHT on every
@@ -37,7 +37,7 @@ def run_session(boot):
 
 
 def _check(proc, port):
-    import level1
+    from tools import level1
 
     deadline = time.monotonic() + 5
     while True:
@@ -50,7 +50,7 @@ def _check(proc, port):
             time.sleep(.025)
     sock.settimeout(20)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',
             listing, re.M | re.I)}

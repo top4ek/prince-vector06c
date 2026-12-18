@@ -1,6 +1,6 @@
 """Key-driven 2 -> 6 seam grab, hold, pull-up and visible room-6 landing.
 
-Run with ``python test_world_seam.py [path/to/boots.bin]`` after building.
+Run with ``python -m tests.test_world_seam [path/to/boots.bin]`` after building.
 Only the initial room/row/anchor/facing is staged; the grab, Shift-held
 hang and pull-up use real keys. The screen is the pass criterion. The hang
 keeps its hand contact at the edge; the pull-up lands a readable standing
@@ -48,7 +48,7 @@ def run(proc, port):
             time.sleep(.025)
     sock.settimeout(30)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',
             listing, re.M | re.I)}

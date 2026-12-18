@@ -10,13 +10,12 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw
 
-from art_source import actor_pixels, encode_background, gate_frames, health_markers
-import level1 as world_data
-from room_codec import pack_room
+from .art_source import actor_pixels, encode_background, gate_frames, health_markers
+from . import level1 as world_data
+from .paths import (ART, BUILD, LEVEL1_PATH, PHASES_FDD, POP, PRINCE_FDD, ROOT,
+                    ROM_PATH, ROOMS_ART, SCENE_INC, SHIFT_INC, SRC)
+from .room_codec import pack_room
 
-ROOT = Path(__file__).resolve().parent
-POP = ROOT / 'apple2/01 POP Source'
-LEVEL1_PATH = POP / 'Levels/LEVEL1'
 TILE_ORIGIN = 32
 TILE_WIDTH = 28
 DRILL_GATE_LIFT = 4
@@ -32,7 +31,7 @@ WORLD_STAGE_BYTES = 0x7f00 - WORLD_SCRATCH  # Leave 256 bytes for the stack.
 WALK_BLOCKED = (4, 7, 9, 12, 13, 18, 20)
 WALK_BACKGROUND_BYTES = 0x1800
 COVERAGE_BOTTOM_Y = 167
-DOS_ROOMS_PATH = ROOT / 'art/rooms'
+DOS_ROOMS_PATH = ROOMS_ART
 DOS_ROOM_SIZE = (240, 189)
 DOS_PALETTE = {(0, 0, 0): 0, (32, 32, 64): 1, (128, 128, 128): 2, (64, 96, 128): 3}
 DOS_ROOM_TOP = 45  # selected floor's walkway lands at y=155..171 (actor feet 161)
@@ -204,6 +203,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
              hybrid_strike=False, guard_drill=False, level1=b'', tiles=(), gate_tiles=(),
              tile_origin=TILE_ORIGIN, tile_width=TILE_WIDTH, walk_x=None,
              walk_rooms=None, start_room=None, walk_floor_row=1, *, world=None):
+    BUILD.mkdir(parents=True, exist_ok=True)
     main, guard, other = (POP / 'Source/FRAMEDEF.S').read_text().split('\nALTSET', 2)
     frames = definitions(main), definitions(guard)
     swords = definitions(other.split('\nSWORDTAB\n')[1])
@@ -889,7 +889,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             scene.append(f'walk_background_buffer = {scratch - 256 - WALK_BACKGROUND_BYTES}')
         loaded_bytes = len(disk)
         disk.extend(bytes(DISK_BYTES - len(disk)))
-        (ROOT / 'phases.fdd').write_bytes(disk)
+        PHASES_FDD.write_bytes(disk)
         art_bytes = sum(sizes)
         print(f'EDD phase payloads (bytes): {sizes}')
         print(f'EDD loaded: {loaded_bytes} bytes')
@@ -910,7 +910,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             for i in range(0, len(blob), 24):
                 scene.append('    .db ' + ','.join(map(str, blob[i:i+24])))
         art_bytes = sum(map(len, assets))
-    (ROOT / 'scene.inc').write_text('\n'.join(scene) + '\n')
+    SCENE_INC.write_text('\n'.join(scene) + '\n')
     # Page alignment makes the source byte the low half of the lookup address.
     shifts = ['    .align 256', 'shift_tables:']
     if world:
@@ -936,15 +936,15 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             shifts.append(label + ':')
             for i in range(0, 256, 32):
                 shifts.append('    .db ' + ','.join(map(str, page[i:i+32])))
-    (ROOT / 'shift.inc').write_text('\n'.join(shifts) + '\n')
+    SHIFT_INC.write_text('\n'.join(shifts) + '\n')
     if not walk_rooms and (not guard_drill or gate_tiles):
-        (ROOT / 'gate.bin').write_bytes(gate_frames(DRILL_GATE_LIFT if guard_drill else 3))
+        (BUILD / 'gate.bin').write_bytes(gate_frames(DRILL_GATE_LIFT if guard_drill else 3))
     if guard_drill or world:
-        (ROOT / 'health.bin').write_bytes(health_markers())
+        (BUILD / 'health.bin').write_bytes(health_markers())
     encoded = b'' if walk_rooms else encode_background(
         tiles, tile_origin, tile_width, dungeon_row=guard_drill)
     if not walk_rooms:
-        (ROOT / 'background.bin').write_bytes(encoded)
+        (BUILD / 'background.bin').write_bytes(encoded)
     room_art_bytes = sum(len(bg) + len(mask) for bg, mask in room_backgrounds.values()) if walk_rooms else len(encoded)
     if world:
         room_art_bytes = sum(len(a.background) + len(a.coverage) for a in world[1].values())
@@ -1210,7 +1210,7 @@ def _world_metadata(level, assets, patches, patch_addresses, room_addresses, ove
     gate_items = [(room.number, gate) for room in level.rooms.values() for gate in room.gates]
     gates, loose, plates, spikes = _world_selector_maps(level, patches)
     flasks = [p for room in level.rooms.values() for p in room.pickups if p.kind == world_data.FLASK]
-    with Image.open(ROOT / 'art/dungeon/flask.png') as sprite:
+    with Image.open(ART / 'dungeon' / 'flask.png') as sprite:
         if sprite.mode != 'P' or sprite.width != 8 or sprite.height > world_data.LANDING_Y:
             raise ValueError('flask.png must be an eight-pixel-wide indexed sprite')
         rows = sprite.tobytes()
@@ -1327,7 +1327,7 @@ def write_boot_disk(output, rom, assets, rooms=()):
         def assemble(stage_bytes):
             subprocess.run(['v6asm', '-D', f'STAGE_BYTES={stage_bytes}',
                             '-o', str(bootstrap), 'boot.asm'],
-                           cwd=ROOT, check=True)
+                           cwd=SRC, check=True)
             return bootstrap.read_bytes()
 
         stage = assemble(0)
@@ -1402,7 +1402,7 @@ def main():
     parser.add_argument('--boot-disk', action='store_true',
                         help='build a self-contained boot disk with the EDD cache')
     if len(sys.argv) == 1:
-        from level1 import load
+        from .level1 import load
         level = load()
         build(parser, parser.parse_args(('--walk-probe', '--boot-disk')), level=level)
     else:
@@ -1468,7 +1468,7 @@ def build(parser, args, *, level=None):
         args.guard_drill, level1, tiles, gate_tiles, tile_origin, tile_width, walk_x,
         walking_rooms(level1, args.room, args.floor_row) if args.walk_probe and not world else None,
         level.start.room if level else args.room, args.floor_row, world=world)
-    output = ROOT / 'prototype.rom'
+    output = ROM_PATH
     position = ['-D', f'SCENE_DX={args.dx & 255}',
                 '-D', f'GUARD_DX={(args.dx if args.guard_dx is None else args.guard_dx) & 255}']
     placement = ['-D', f'SCENE_DY={args.dy & 255}', '-D', f'PHASE_CACHE={int(phase_cache)}',
@@ -1491,7 +1491,7 @@ def build(parser, args, *, level=None):
     if not gate_tiles:
         placement.extend(('-D', 'GATE_COLUMN=13'))
     else:
-        with (ROOT / 'scene.inc').open('a') as scene:
+        with SCENE_INC.open('a') as scene:
             for index, tile in enumerate(gate_tiles):
                 suffix = '' if index == 0 else str(index + 1)
                 column = (tile_origin + tile_width * tile) // 8
@@ -1504,8 +1504,8 @@ def build(parser, args, *, level=None):
                 for start, end, action in gate_plates(level1, room_row, tile, tile_origin, tile_width):
                     scene.write(f'    .db {start},{end},{action}\n')
                 scene.write('    .db 0,0,0 ; end of plate ranges\n')
-    subprocess.run(['v6asm', '-l', '-D', 'PROFILE=0', *placement, *position,
-                    '-o', str(output), 'prototype.asm'], cwd=ROOT, check=True)
+    subprocess.run(['v6asm', '-l', '-I', str(BUILD), '-D', 'PROFILE=0', *placement, *position,
+                    '-o', str(output), 'prototype.asm'], cwd=SRC, check=True)
     size = output.stat().st_size
     reserved = (WORLD_BACKGROUND_BYTES + 512 + WORLD_OBJECT_BYTES if world else
                 WALK_BACKGROUND_BYTES + 256 if args.walk_probe else
@@ -1515,30 +1515,30 @@ def build(parser, args, *, level=None):
     print(f'{frames} poses; {art} bytes of sprite data; {background} bytes of background; '
           f'ROM {size} bytes; workspace {0x8000 - scratch} bytes at {scratch - 256:04X}h')
     if args.boot_disk:
-        disk = ROOT / ('prince.fdd' if world else
-                       'prince-walk.fdd' if args.walk_probe else 'prince-combat.fdd')
+        disk = PRINCE_FDD if world else BUILD / (
+            'prince-walk.fdd' if args.walk_probe else 'prince-combat.fdd')
         rooms = ((number, asset.background + asset.coverage)
                  for number, asset in world[1].items()) if world else ()
-        with (ROOT / 'phases.fdd').open('rb') as assets:
+        with PHASES_FDD.open('rb') as assets:
             write_boot_disk(disk, output.read_bytes(), assets.read(loaded), rooms)
         print(f'Boot disk: {disk.name} ({disk.stat().st_size} bytes)')
     else:
-        disk = ROOT / 'phases.fdd'
+        disk = PHASES_FDD
     media = ['-fdd', str(disk)] if phase_cache else []
     if args.profile:
-        from profile_scene import measure
+        from .profile_scene import measure
         measure(ROOT, frames, placement + position, media, strike_start, parry_start, predecessors)
     if args.profile_strike_matrix:
-        from profile_scene import measure_strike_matrix
+        from .profile_scene import measure_strike_matrix
         measure_strike_matrix(ROOT, frames, placement, media, strike_start, parry_start)
     if args.profile_step_matrix:
-        from profile_scene import measure_step_matrix
+        from .profile_scene import measure_step_matrix
         measure_step_matrix(ROOT, frames, placement, media, strike_start - 1, (
             ('advance', steps['advance'][0], steps['retreat'][0], steps['advance'][1]),
             ('retreat', steps['retreat'][0], steps['guard_advance'][0], steps['retreat'][1]),
         ))
     if args.profile_gate_step:
-        from profile_scene import measure_gate_step
+        from .profile_scene import measure_gate_step
         measure_gate_step(ROOT, frames, placement + position, media, steps['retreat'][0] - 1)
 
 

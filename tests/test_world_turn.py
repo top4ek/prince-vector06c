@@ -1,4 +1,4 @@
-"""Run with `python test_world_turn.py [path/to/boots.bin]` after building."""
+"""Run with `python -m tests.test_world_turn [path/to/boots.bin]` after building."""
 
 import re
 import socket
@@ -26,7 +26,7 @@ def check_turns(proc, port):
             time.sleep(.025)
     sock.settimeout(10)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',
             listing, re.M | re.I)}

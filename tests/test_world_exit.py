@@ -1,6 +1,6 @@
 """Exit door, stairs, normal jump and status HUD regression.
 
-Run with ``python test_world_exit.py [path/to/boots.bin]`` after building.
+Run with ``python -m tests.test_world_exit [path/to/boots.bin]`` after building.
 Uses the agreed seam: the built FDD in v6emul, real scancodes and screen
 frames.  Memory is read only as a diagnostic: to follow the verified walking
 route to room 9 and to learn which minute the clock has to show.  Every pass
@@ -97,7 +97,7 @@ def _run(proc, port, half):
             time.sleep(.025)
     sock.settimeout(60)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',
             listing, re.M | re.I)}

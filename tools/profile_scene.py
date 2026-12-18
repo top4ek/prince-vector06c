@@ -1,4 +1,8 @@
-"""Measure stage boundaries with v6emul's emulated CPU cycle counter."""
+"""Measure stage boundaries with v6emul's emulated CPU cycle counter.
+
+``root`` is the project root; the assembler runs in ``src/`` with generated
+files resolved from ``build/``.  FDD media paths must be absolute.
+"""
 from concurrent.futures import ThreadPoolExecutor
 import re
 import subprocess
@@ -8,6 +12,8 @@ from pathlib import Path
 
 def _measure(root, placements, media, stages, previous, dx_delta=None, gate_phases=None):
     dx_delta = dx_delta or {}
+    src = root / 'src'
+    build = root / 'build'
     with TemporaryDirectory(prefix='vector-profile-') as tmp:
         def measure_pose(job):
             case, placement, pose, checkpoints = job
@@ -17,13 +23,13 @@ def _measure(root, placements, media, stages, previous, dx_delta=None, gate_phas
                 prior = previous[pose]
                 # The phase before compose is one behind the rendered phase.
                 gate = 31 if gate_phases is None else gate_phases[case][pose]
-                subprocess.run(['v6asm', '-q', '-D', f'POSE={pose}',
+                subprocess.run(['v6asm', '-q', '-I', str(build), '-D', f'POSE={pose}',
                                 '-D', f'PREVIOUS_POSE={prior}',
                                 '-D', f'BEFORE_PREVIOUS_POSE={previous[prior]}',
                                 '-D', f'PROFILE_DX_DELTA={dx_delta.get(pose, 0) & 255}',
                                 '-D', f'PROFILE_GATE_PHASE={gate}',
                                 '-D', f'PROFILE={stage}', *placement, '-o', str(rom), 'prototype.asm'],
-                               cwd=root, check=True, stdout=subprocess.DEVNULL)
+                               cwd=src, check=True, stdout=subprocess.DEVNULL)
                 log = subprocess.check_output(['v6emul', '-rom', str(rom), *media, '-speed', 'max',
                                                '--halt-exit', '--dump-cpu'], text=True, timeout=10)
                 match = re.search(r'CC=(\d+)', log)
