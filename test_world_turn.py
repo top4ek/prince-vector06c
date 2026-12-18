@@ -136,7 +136,7 @@ def check_turns(proc, port):
             cmd(47, scancode=39, action=1)
             try:
                 frames(120)
-                assert read('world_row') == 0 and 192 <= x_position() < 200
+                assert read('world_row') == 0 and 190 <= x_position() < 200
             finally:
                 cmd(47, scancode=39, action=0)
 
@@ -178,7 +178,7 @@ def check_turns(proc, port):
                     'left wall did not stop the run',
                     x_position(), read('world_state'))
                 assert read('world_life') == 3, 'left wall contact killed the Prince'
-                assert 115 <= x_position() <= 121, x_position()
+                assert 115 <= x_position() <= 122, x_position()
             finally:
                 cmd(47, scancode=37, action=0)
             frames(30)

@@ -137,9 +137,12 @@ def _check(proc, port):
         def settle(limit=240):
             for _ in range(limit):
                 frames(1)
-                if read('world_state') == 0:
+                if read('world_state') == 0 and read('world_kid_combat') == 0:
                     return
-            raise AssertionError('the Prince never settled')
+            raise AssertionError(
+                f'the Prince never settled: state {read("world_state")} '
+                f'combat {read("world_kid_combat")} frame {read("world_kid_frame")} '
+                f'row {read("world_row")} room {room()} x {x_position()} life {read("world_life")}')
 
         cmd(2)
         frames(140)

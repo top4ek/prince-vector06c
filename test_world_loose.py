@@ -193,7 +193,9 @@ def run(proc, port):
             # (y=150). Its fragments span the strip and alternate stone tones.
             debris = crop(cmd(-3), TILE_X, (148, 150))
             chips = [x for x in range(24) if debris[24 + x] == (128, 128, 128)]
-            assert chips[:4] == [2, 5, 8, 11], f'no chips on the lower walkway: {chips}'
+            # The crouch entry shifts the Prince forward; his feet now cover
+            # the middle fragments, leaving the first three and rightmost.
+            assert chips == [2, 5, 8, 20], f'no chips on the lower walkway: {chips}'
 
             # Start a fresh level and land on the board's left edge. The
             # adjacent solid tile must not hold the Prince over the hole.

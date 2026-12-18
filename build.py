@@ -113,6 +113,11 @@ def phases(text, first, last, start_x, direction, *, timeline=False):
                 yield (int(token), x, y if timeline else direction)
 
 
+def world_script(text, first, last):
+    """Parse one Apple II sequence as (frame, signed X, Y) timeline entries."""
+    return [(frame, x, y) for frame, x, y in phases(text, first, last, 0, 1, timeline=True) if frame]
+
+
 def gate_plates(level, room_row, gate_tile, origin, width):
     # EQ.S blueprint layout; MOVER.S trigger/getloc/getscrn/getlastflag.
     spec, loc, links = 24 * 30, 2 * 24 * 30, 2 * 24 * 30 + 256
@@ -152,6 +157,13 @@ def caption(scene, label, text):
 
 def _world_actor_actions(seq):
     """Frames for level interactions, independent of the locomotion cursor."""
+    stoop = world_script(seq, 'stoop\n', 'standup\n')
+    crawl = world_script(seq, 'crawl\n', 'turndraw\n')
+    standup = world_script(seq, 'standup\n', 'pickupsword\n')
+    bump = world_script(seq, 'bump\n', 'bumpfall\n')
+    hardbump = world_script(seq, 'hardbump\n', 'testfoot\n')
+    hardbump_x = hardbump[-1][1]
+    hardbump += [(frame, hardbump_x + x, y) for frame, x, y in standup]
     for name, frames in (
         ('ready', (171,)),
         ('draw', (207, 208, 209, 210, 158, 170)),
@@ -160,7 +172,10 @@ def _world_actor_actions(seq):
         ('hurt', (172, 173, 174, 156, 157)),
         ('dead', (179, 180, 181, 182, 183, 185)),
         ('pickup', (107, 108, 109, 229, 229, 230, 231, 232, 233, 234, 239, 240, 133, 134)),
-        ('crouch', (109,)),
+        ('crouch', tuple(frame for frame, _, _ in stoop + crawl)),
+        ('standup', tuple(frame for frame, _, _ in standup)),
+        ('bump', tuple(frame for frame, _, _ in bump)),
+        ('hardbump', tuple(frame for frame, _, _ in hardbump)),
         ('drink', (191, 193, 195, 197, 200, 203, 205, 201, 198)),
         ('fall', (102, 103, 104, 105, 106)),
         ('hang', (91,)),
@@ -320,6 +335,8 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                         pose += (y,)
                     if 39 <= frame <= 41 or 21 <= frame <= 23:
                         walk_pose_flags[len(kid)] = 1
+                    if frame in (24, 25, 40, 41, 42, 102, 103, 104, 105, 106):
+                        walk_pose_flags[len(kid)] = walk_pose_flags.get(len(kid), 0) | 4
                     if action == 'vertical' and frame == 79:
                         walk_pose_flags[len(kid)] = 2
                     kid.append(pose)
@@ -522,21 +539,26 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                   f'strike_end = pose_{parry_start}' if combat_entry else 'strike_end = scene_end',
                   f'scratch = {scratch}'))
     if world:
-        for name, is_enemy, direction, records in world_actors:
-            who = 'guard' if is_enemy else 'prince'
-            side = 'left' if direction == 1 else 'right'
-            if name in ('fall', 'hang', 'climb'):
-                motion = 'ledge' if name == 'hang' else name
-                label = f'world_{motion}_{side}'
-                scene.append(f'{label}:')
-                for x, offset in records:
-                    scene.extend((f'    .db {x}',
-                                  f'    .dw {offset}', '    .db 0,129'))
-                scene.append(f'{label}_end:')
-            else:
-                scene.append(f'world_{who}_{name}_{side}:')
-                for x, offset in records:
-                    scene.extend((f'    .db {x}', f'    .dw {offset}'))
+        stoop = world_script(seq, 'stoop\n', 'standup\n')
+        crawl = world_script(seq, 'crawl\n', 'turndraw\n')
+        standup = world_script(seq, 'standup\n', 'pickupsword\n')
+        bump = world_script(seq, 'bump\n', 'bumpfall\n')
+        hardbump = world_script(seq, 'hardbump\n', 'testfoot\n')
+        hardbump += [(frame, hardbump[-1][1] + x, y) for frame, x, y in standup]
+        def signed_db(values):
+            return '    .db ' + ','.join(str(value & 255) for value in values)
+        scene.extend((
+            f'world_bump_back = {walk_scale(-bump[0][1])}',
+            'world_pose_hard = 4',
+            'world_crouch_offsets:',
+            signed_db([walk_scale(x) for _, x, _ in stoop]
+                      + [walk_scale(x) for _, x, _ in crawl]),
+            'world_standup_offsets:',
+            signed_db([walk_scale(x) for _, x, _ in standup]),
+            'world_hardbump_offsets:',
+            signed_db([walk_scale(x) for _, x, _ in hardbump]),
+        ))
+        pass
     if walk_x is not None:
         scene.extend(('walk_left_idle = pose_0', 'walk_right_idle = pose_1',
                       f'walk_initial_dx = {(walk_x - 159) & 255}', 'walk_anchor = 159'))
@@ -592,6 +614,22 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
         refill_draws = {}
         # Walking shifts aligned strips at draw time. Store each direction
         # in its own slot; combat instead indexes eight slots by pixel phase.
+        world_edd_records = {}
+        if world:
+            for name, is_enemy, direction, records in world_actors:
+                side = 'left' if direction == 1 else 'right'
+                phase = 2 if direction == 1 else 3
+                if name in ('fall', 'hang', 'climb'):
+                    motion = 'ledge' if name == 'hang' else name
+                    label = f'world_{motion}_{side}'
+                    special = True
+                else:
+                    who = 'guard' if is_enemy else 'prince'
+                    label = f'world_{who}_{name}_{side}'
+                    special = False
+                world_edd_records.setdefault(phase, []).append(
+                    (label, records, special))
+        action_record_offsets = {}
         for phase in range(4 if world else 2 if walk_x is not None else 8):
             assets.clear()
             lists.clear()
@@ -697,6 +735,15 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             if paired_columns or (hybrid_strike and not phase):
                 # Transparent rows for gaps between main and carry spans.
                 data.extend(bytes(128))
+            if phase in world_edd_records:
+                for label, records, special in world_edd_records[phase]:
+                    action_record_offsets[label] = len(data)
+                    for x, offset in records:
+                        data.extend((x & 255, offset & 255, offset >> 8))
+                        if special:
+                            data.extend((0, 129))
+                    if special:
+                        action_record_offsets[label + '_end'] = len(data)
             sizes.append(len(data))
             limit = 0x8000 if walk_x is not None else 0x4000
             if len(data) > limit:
@@ -724,6 +771,19 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
         scene.append('phase_slots:')
         for bank, offset in slot_addresses:
             scene.append(f'    .db {0xe0 + bank},{0x80 + offset // 256}')
+        if world:
+            left_bank, left_delta = slot_addresses[2]
+            right_bank, right_delta = slot_addresses[3]
+            assert right_bank == left_bank + 1 and right_delta == left_delta
+            scene.append(f'world_action_bank = {0xe0 + left_bank}')
+            for phase, entries in world_edd_records.items():
+                bank, delta = slot_addresses[phase]
+                for label, _, special in entries:
+                    address = 0x8000 + delta + action_record_offsets[label]
+                    scene.append(f'{label} = {address}')
+                    if special:
+                        end = 0x8000 + delta + action_record_offsets[label + '_end']
+                        scene.append(f'{label}_end = {end}')
         if hybrid_strike:
             assert slot_addresses[0] == (0, 0)
             scene.append('refill_table:')
@@ -1009,9 +1069,11 @@ def _world_metadata(level, assets, patches, patch_addresses, room_addresses):
     ]
     for room in level.rooms.values():
         guard = room.guard
-        result.append(db((world_data.ROOM_X + world_data.TILE_WIDTH * guard.col + world_data.TILE_WIDTH // 2,
-                          guard.row, 4 if guard.direction > 0 else 1, 3)
-                         if guard else (0, 0, 0, 0)))
+        if guard:
+            result.append(db((room.number,
+                              world_data.ROOM_X + world_data.TILE_WIDTH * guard.col + world_data.TILE_WIDTH // 2,
+                              guard.row, 4 if guard.direction > 0 else 1, 3)))
+    result.append(db((0,)))
 
     result.append('world_patch_table:')
     for key, patch in sorted(patches.items()):

@@ -8,7 +8,7 @@
 
 world_row:        .db 0
 world_band_base:  .db world_band_base_row0
-world_state:      .db 0          ; 0 idle 1 walk 2 run 3 jump 4 fall 5 ledge 6 climb 7 turn 8 external 9 reverse 10 climbdown
+world_state:      .db 0          ; 0 idle 1 walk 2 run 3 jump 4 fall 5 ledge 6 climb 7 turn 8 external 9 reverse 10 climbdown 11 brake
 world_ledge_x:    .db 0
 world_fall_depth: .db 0
 world_fall_step_px: .db 0        ; per-pose descent inside one room story
@@ -24,6 +24,9 @@ world_end:        .dw 0
 world_kid_action: .db 0
 world_suppress:   .db 0
 world_edge:       .db 0
+world_pose_base:  .db 0
+world_wall_lock:  .db 0
+world_wall_hit:   .db 0
 world_jump_run:   .db 0          ; 1 while the current jump is a running jump
 world_ledge_room: .dw 0
 world_ledge_origin: .db 0
@@ -74,6 +77,9 @@ world_motion_reset:
     sta world_kid_action
     sta world_suppress
     sta world_edge
+    sta world_pose_base
+    sta world_wall_lock
+    sta world_wall_hit
     sta walk_jump
     sta walk_air
     sta world_fall_depth
@@ -166,6 +172,18 @@ world_advance:
     lda world_life
     ora a
     jz world_idle_floor_ok
+    lda world_wall_hit
+    ora a
+    jz world_no_wall_hit
+    xra a
+    sta world_wall_hit
+    lda world_state
+    cpi 1
+    jz world_wall_ground
+    cpi 2
+    jz world_wall_ground
+    jmp world_no_wall_hit
+world_no_wall_hit:
     ; Test the old stance before input can change its facing.
     lda world_state
     cpi 7
@@ -239,6 +257,10 @@ world_default_action:
     jz world_air_ignore
     cpi 4
     jz world_air_ignore
+    cpi 10
+    jz world_air_ignore
+    cpi 11
+    jz world_air_ignore
     lda world_edge
     ani 2
     jz world_default_dir
@@ -275,6 +297,18 @@ world_ledge_keys_drop:
     mvi a,6
     ret
 world_default_dir:
+    lda world_wall_lock
+    ora a
+    jz world_default_unlocked
+    lda walk_held
+    ani 5
+    jz world_default_unlock
+    xra a
+    ret
+world_default_unlock:
+    xra a
+    sta world_wall_lock
+world_default_unlocked:
     lda walk_held
     ani 5
     mov b,a
@@ -367,7 +401,11 @@ world_begin_idle:
 
 world_begin_walk:
     call world_careful_stride
+    jc world_begin_walk_go
+    call world_ahead_barrier
     jnc world_begin_idle
+    jmp world_wall_ground
+world_begin_walk_go:
     call world_dir_left
     lxi h,walk_left
     lxi d,walk_right
@@ -625,6 +663,8 @@ world_advance_state:
     jz world_advance_reverse
     cpi 10
     jz world_advance_climbdown
+    cpi 11
+    jz world_advance_brake
     jmp world_hold_idle
 
 world_cursor_at_end:
@@ -647,9 +687,13 @@ world_advance_walk:
 
 world_walk_finish:
     call world_careful_stride
-    jnc world_hold_idle
+    jc world_walk_stepping
+    call world_ahead_barrier
+    jc world_wall_ground
+    jmp world_hold_idle
+world_walk_stepping:
     call world_step_dx
-    jnc world_hold_idle
+    jnc world_wall_ground
     lda world_state
     cpi 4
     jz world_action_entered
@@ -705,7 +749,7 @@ world_advance_run:
     jmp world_action_entered
 world_run_continue:
     call world_apply_run_pose
-    jnc world_run_stop
+    jnc world_wall_ground
     lda world_state
     cpi 4
     jz world_action_entered
@@ -721,7 +765,31 @@ world_run_cycle:
     shld cursor
     jmp world_finish_hl
 world_run_stop:
-    jmp world_hold_idle
+    lda walk_direction
+    cpi 1
+    lxi h,brake_left
+    lxi d,brake_left_end
+    jz world_brake_start
+    lxi h,brake_right
+    lxi d,brake_right_end
+world_brake_start:
+    shld cursor
+    xchg
+    shld world_end
+    mvi a,11
+    sta world_state
+    xra a
+    sta walk_jump
+    sta walk_air
+    jmp world_action_entered
+
+world_advance_brake:
+    call world_cursor_at_end
+    jz world_hold_idle
+    lhld cursor
+    lxi d,pose_size
+    dad d
+    jmp world_finish_hl
 
 world_apply_run_pose:
     lhld cursor
@@ -770,6 +838,12 @@ world_resume_reverse_pose:
 
 world_advance_jump:
     call world_apply_air_pose
+    jc world_jump_go
+    lda placement_dx
+    adi walk_anchor
+    call world_probe_passage
+    jc world_jump_hit
+world_jump_go:
     lda world_state
     cpi 5
     jz world_action_entered
@@ -823,7 +897,10 @@ world_apply_air_pose:
     ani 22h
     jz world_air_motion
     call world_find_ledge
-    jc world_begin_ledge
+    jnc world_air_motion
+    call world_begin_ledge
+    stc
+    ret
 world_air_motion:
     lhld cursor
     lxi d,world_pose_dx
@@ -831,8 +908,9 @@ world_air_motion:
     mov d,m
     mov a,d
     ora a
-    rz
-    jmp world_step_dx
+    jnz world_step_dx
+    stc
+    ret
 
 world_advance_fall:
     call world_try_fall_grab
@@ -842,7 +920,10 @@ world_advance_fall:
     call world_defer_erase
     call world_fall_descend
     call world_fall_advance_x
-    jmp world_next_pose
+    lda world_state
+    cpi 4
+    jz world_next_pose
+    jmp world_idle_floor_ok
 
 ; One animation step of descent. world_row_stride is spread over the four
 ; pose transitions, so the last fall pose meets the next row's band base
@@ -886,7 +967,7 @@ world_fall_step:
     push psw
     call world_probe_passage
     pop b
-    jnc world_fall_step_stop
+    jnc world_fall_step_hit
     ; A horizontal drift must also clear the story the fall is about to
     ; enter, or the body lands inside that story's wall (room 8 row2).
     lda world_row
@@ -901,13 +982,29 @@ world_fall_step:
     push psw
     call world_row_dec
     pop psw
-    jnc world_fall_step_stop
+    jnc world_fall_step_hit
 world_fall_step_commit:
     mov a,b
     sui walk_anchor
     sta placement_dx
     pop d
     stc
+    ret
+world_fall_step_hit:
+    pop d
+    lda placement_dx
+    adi walk_anchor
+    call world_probe_floor
+    jc world_fall_step_ground
+    jmp world_fall_bounce
+world_fall_step_ground:
+    call world_start_hardbump
+    mvi a,1
+    sta world_wall_lock
+    xra a
+    sta world_state
+    sta walk_jump
+    sta walk_air
     ret
 world_fall_step_stop:
     pop d
@@ -1331,8 +1428,13 @@ world_fit_body_pose:
     lda world_state
     ora a
     rz
+    cpi 10
+    jz world_fit_body_ready
+    cpi 11
+    jz world_fit_body_ready
     cpi 4
     rnc
+world_fit_body_ready:
     push h
     lxi d,world_pose_flags
     dad d
@@ -1400,8 +1502,183 @@ world_fit_body_move:
     jnc world_fit_body_done
     sui walk_anchor
     sta placement_dx
+    mvi a,1
+    sta world_wall_hit
 world_fit_body_done:
     pop h
+    ret
+
+; Pose animation offsets: HL points to a table of scaled signed forward
+; offsets, A selects the frame. Target the pose's absolute offset from the
+; action base, clamped to passage and footing so poses cannot enter a wall
+; or step off the floor.
+world_script_reach:
+    mov e,a
+    mvi d,0
+    dad d
+    mov a,m
+    call world_fwd_to_screen
+    mov d,a
+    lda world_pose_base
+    add d
+    mov e,a
+    lda placement_dx
+    cma
+    inr a
+    add e
+    jmp world_pose_shift_ground
+
+world_fwd_to_screen:
+    mov b,a
+    lda walk_direction
+    cpi 1
+    mov a,b
+    rnz
+    cma
+    inr a
+    ret
+
+world_pose_shift_fwd_ground:
+    call world_fwd_to_screen
+    jmp world_pose_shift_ground
+
+world_pose_shift_fwd_air:
+    call world_fwd_to_screen
+    jmp world_pose_shift_air
+
+world_pose_shift_ground:
+    mov d,a
+world_pose_shift_ground_loop:
+    mov a,d
+    ora a
+    rz
+    lda placement_dx
+    adi walk_anchor
+    add d
+    call world_probe_step_floor
+    jc world_pose_shift_commit
+    mov a,d
+    ora a
+    jm world_pose_shift_ground_up
+    dcr a
+    mov d,a
+    jmp world_pose_shift_ground_loop
+world_pose_shift_ground_up:
+    inr a
+    mov d,a
+    jmp world_pose_shift_ground_loop
+
+world_pose_shift_air:
+    mov d,a
+world_pose_shift_air_loop:
+    mov a,d
+    ora a
+    rz
+    lda placement_dx
+    adi walk_anchor
+    add d
+    call world_probe_passage
+    jc world_pose_shift_commit
+    mov a,d
+    ora a
+    jm world_pose_shift_air_up
+    dcr a
+    mov d,a
+    jmp world_pose_shift_air_loop
+world_pose_shift_air_up:
+    inr a
+    mov d,a
+    jmp world_pose_shift_air_loop
+
+world_pose_shift_commit:
+    lda placement_dx
+    add d
+    sta placement_dx
+    ret
+
+; Ground and air contact reactions. A soft ground hit plays the original
+; bump frames and recoils one bump step; a hard hit uses the long bump script.
+world_start_bump:
+    mvi a,world_bump
+    sta world_kid_combat
+    xra a
+    sta world_kid_frame
+    mvi a,-world_bump_back & 255
+    jmp world_pose_shift_fwd_ground
+
+world_start_hardbump:
+    mvi a,world_hardbump
+    sta world_kid_combat
+    xra a
+    sta world_kid_frame
+    lda placement_dx
+    sta world_pose_base
+    lxi h,world_hardbump_offsets
+    xra a
+    jmp world_script_reach
+
+world_wall_ground:
+    lhld cursor
+    lxi d,world_pose_flags
+    dad d
+    mov a,m
+    ani world_pose_hard
+    jnz world_wall_hard
+    call world_start_bump
+    jmp world_wall_finish
+world_wall_hard:
+    call world_start_hardbump
+world_wall_finish:
+    mvi a,1
+    sta world_wall_lock
+    jmp world_idle_floor_ok
+
+world_jump_hit:
+    lda placement_dx
+    adi walk_anchor
+    call world_probe_floor
+    jc world_wall_ground
+    lda world_probe_x
+    mov b,a
+    call world_dir_left
+    mov a,b
+    jnz world_jump_back_right
+    adi world_weight_left_dx
+    jmp world_jump_back_probe
+world_jump_back_right:
+    sui world_weight_right_dx
+world_jump_back_probe:
+    call world_probe_floor
+    jc world_wall_ground
+    mvi a,-world_bump_back & 255
+    call world_pose_shift_fwd_air
+    xra a
+    sta world_fall_drift
+    call world_begin_fall
+    lhld cursor
+    jmp world_finish_hl
+
+world_fall_bounce:
+    xra a
+    sta world_fall_drift
+    mvi a,-world_bump_back & 255
+    jmp world_pose_shift_fwd_air
+
+world_ahead_barrier:
+    lda placement_dx
+    adi walk_anchor
+    mov b,a
+    lda walk_direction
+    cpi 1
+    mov a,b
+    jz world_ahead_left
+    adi 1
+    jmp world_ahead_probe
+world_ahead_left:
+    sui 1
+world_ahead_probe:
+    call world_probe_passage
+    cmc
     ret
 
 ; ---------------------------------------------------------------------------
