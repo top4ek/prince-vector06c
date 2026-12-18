@@ -1,0 +1,19 @@
+# Prince of Persia for Vector-06C
+
+## Tickets and pull requests
+
+1. **Scope.** Read the GitHub issue and its linked requirements. Define one observable change and its acceptance criterion. Split outcomes that can be verified and merged independently into smaller tickets with explicit dependencies.
+2. **Queue.** Run unblocked, independent tickets in parallel, each on its own branch and worktree from current `origin/main`. Agree on ownership or add a dependency when tickets touch the same execution path, shared data, or ROM budget. Keep the shared checkout on its current branch.
+3. **Evidence.** Reproduce the reported defect before changing code. Build the playable disk after the fix and run the reproduction and affected regressions. For rendering or performance changes, include visible frames and comparable measurements. The build's ROM budget check must pass.
+4. **Integration.** One ticket, one branch, one PR into `main`. The PR closes only its own ticket and records the scenario, result, limitations, and verification commands. If `main` moves, rerun affected checks against the combined result. Keep layout changes separate from gameplay changes.
+
+## Build and artifacts
+
+- See [README.md](README.md) for commands and layout. Use `apple2/` as the behavioral reference; make port changes outside it.
+- `build/` holds generated intermediates. If a change affects the playable disk, update the tracked `prince.fdd` from the verified build before merging its PR.
+- GitHub Issues tracks the queue, dependencies, and acceptance results. Keep local captures, indexes, and private notes out of commits and issue text.
+
+## Project skills
+
+- **Gameplay bug, input, collision, animation, or visual regression:** open [Vector emulator reproduction](docs/agent-skills/vector-emulator-repro/SKILL.md).
+- **ROM, EDD, FDD, or rendering cadence:** open [Vector budget check](docs/agent-skills/vector-budget-check/SKILL.md).

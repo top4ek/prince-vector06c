@@ -1,15 +1,29 @@
-/.ai/
+# Generated build files and Python caches
 /build/
-/.codegraph/
-/.fidelity-worktrees/
-/apple2/
 __pycache__/
-/*.bin
-/*.bmp
-/*.fdd
-!/prince.fdd
-/*.log
-/*.lst
-/*.rom
-/profile.txt
+*.pyc
+
+# Local reference checkout, working copies, and analysis
+/apple2/
+/.fidelity-worktrees/
 /fidelity-baseline/
+/.ai/
+/.codegraph/
+
+# Artifacts left in the root by builds before the directory split
+/background.bin
+/gate.bin
+/health.bin
+/phases.fdd
+/prince-combat.fdd
+/prince-walk.fdd
+/prototype.rom
+/prototype.lst
+/prototype.bmp
+/direct-blit.bmp
+/phase-cache.bmp
+/dos-[0-9]*.bmp
+/pose-[0-9]*.bmp
+/edd-profile.log
+/profile-build.log
+/profile.txt
