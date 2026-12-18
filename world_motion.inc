@@ -83,8 +83,6 @@ world_motion_reset:
     sta world_wall_lock
     sta world_wall_hit
     sta world_foot_tested
-    sta walk_jump
-    sta walk_air
     sta world_fall_depth
     sta world_fall_rem
     sta world_fall_step_px
@@ -181,10 +179,9 @@ world_advance:
     xra a
     sta world_wall_hit
     lda world_state
-    cpi 1
-    jz world_wall_ground
+    dcr a
     cpi 2
-    jz world_wall_ground
+    jc world_wall_ground
     jmp world_no_wall_hit
 world_no_wall_hit:
     ; Test the old stance before input can change its facing.
@@ -453,8 +450,6 @@ world_walk_start:
     mvi a,1
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     ret
 
 world_begin_run:
@@ -471,8 +466,6 @@ world_run_start:
     mvi a,2
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     ret
 
 world_begin_jump:
@@ -489,9 +482,7 @@ world_jump_start:
     mvi a,3
     sta world_state
     xra a
-    sta walk_jump
     mvi a,1
-    sta walk_air
     ret
 
 world_begin_stand_jump:
@@ -508,10 +499,8 @@ world_sjump_start:
     mvi a,3
     sta world_state
     xra a
-    sta walk_jump
     sta world_jump_run
     mvi a,1
-    sta walk_air
     ret
 
 world_begin_turn:
@@ -528,8 +517,6 @@ world_turn_start:
     mvi a,7
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     ; Rebase the sprite anchor without moving the weight-bearing foot.
     call world_dir_left
     lda placement_dx
@@ -566,8 +553,6 @@ world_reverse_start:
     mvi a,9
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     ret
 
 world_begin_fall:
@@ -619,8 +604,6 @@ world_fall_start:
     mvi a,4
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     ret
 
 world_begin_ledge:
@@ -637,8 +620,6 @@ world_ledge_start:
     mvi a,5
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     sta world_start_fall
     ret
 
@@ -670,8 +651,6 @@ world_climb_start:
     mvi a,6
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     ret
 
 ; ---------------------------------------------------------------------------
@@ -810,17 +789,12 @@ world_brake_start:
     mvi a,11
     sta world_state
     xra a
-    sta walk_jump
-    sta walk_air
     jmp world_action_entered
 
 world_advance_brake:
     call world_cursor_at_end
     jz world_hold_idle
-    lhld cursor
-    lxi d,pose_size
-    dad d
-    jmp world_finish_hl
+    jmp world_next_pose
 
 world_apply_run_pose:
     lhld cursor
@@ -1034,8 +1008,6 @@ world_fall_step_ground:
     sta world_wall_lock
     xra a
     sta world_state
-    sta walk_jump
-    sta walk_air
     ret
 world_fall_step_stop:
     pop d
@@ -1646,14 +1618,8 @@ world_start_bump:
 
 world_start_hardbump:
     mvi a,world_hardbump
-    sta world_kid_combat
-    xra a
-    sta world_kid_frame
-    lda placement_dx
-    sta world_pose_base
     lxi h,world_hardbump_offsets
-    xra a
-    jmp world_script_reach
+    jmp world_begin_reach
 
 world_wall_ground:
     lhld cursor

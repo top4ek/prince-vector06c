@@ -512,16 +512,18 @@ world_crouch_crawl:
     jmp world_script_reach
 world_crouch_stay:
     ret
-world_standup_start:
-    mvi a,world_standup
+world_begin_reach:
     sta world_kid_combat
     xra a
     sta world_kid_frame
     lda placement_dx
     sta world_pose_base
-    lxi h,world_standup_offsets
     xra a
     jmp world_script_reach
+world_standup_start:
+    mvi a,world_standup
+    lxi h,world_standup_offsets
+    jmp world_begin_reach
 world_tick_standup:
     lda world_kid_frame
     cpi 9
@@ -552,14 +554,8 @@ world_wall_action_done:
     ret
 world_start_crouch:
     mvi a,world_crouch
-    sta world_kid_combat
-    xra a
-    sta world_kid_frame
-    lda placement_dx
-    sta world_pose_base
     lxi h,world_crouch_offsets
-    xra a
-    call world_script_reach
+    call world_begin_reach
     stc
     ret
 world_clear_kid_move:
