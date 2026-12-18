@@ -1,127 +1,131 @@
-# Prince of Persia для Вектора-06Ц
+# Prince of Persia for Vector-06C
 
-Игровой образ — [`prince.fdd`](prince.fdd). В нём первый уровень Prince of Persia: все 24 комнаты из `LEVEL1` Apple II, старт в камере и выход по лестнице. Бой происходит в комнате стражника — отдельного входа на арену нет. Уровни 2 и дальше в образ не входят.
+**This port is in active development and is not the full game.**
+The current playable image, [`prince.fdd`](prince.fdd), includes all 24 rooms from the Apple II `LEVEL1` map, from the starting cell to the staircase exit.
+Levels 2 and later are not included.
+Gameplay and visuals are still being refined; see the [Level 1 specification](docs/level1-fidelity.md) and [open issues](https://github.com/top4ek/prince-vector06c/issues).
 
-## Сборка и запуск
+## Build and run
 
-Нужны Python 3, Pillow (`python -m pip install Pillow`) и `v6asm`. Для проверки в эмуляторе — `v6emul` с загрузочным ПЗУ `boots.bin` или `boot.bin`.
+You need Python 3, Pillow (`python -m pip install Pillow`), and `v6asm`.
+For emulator testing, you also need `v6emul` and a boot ROM (`boots.bin` or `boot.bin`).
 
-Для сборки нужен эталон Apple II в каталоге `apple2/`, который не входит в этот репозиторий:
+Clone the Apple II source reference into `apple2/`, then run the build from the repository root:
 
 ```sh
 git clone https://github.com/jmechner/Prince-of-Persia-Apple-II.git apple2
 git -C apple2 switch --detach 25243550b6e1d035d7b51b5d7e5114a83ebcb5c0
-```
-
-Требования к доводке первого уровня: [спецификация](docs/level1-fidelity.md).
-
-### Структура проекта
-
-| Каталог | Содержимое |
-| --- | --- |
-| `src/` | Ассемблерные исходники игры и загрузчика |
-| `assets/` | Редактируемая графика |
-| `tools/` | Сборка, экспорт графики и профилирование |
-| `tests/` | Эмуляторные проверки |
-| `docs/` | Спецификация и техническая документация |
-| `build/` | Генерируемые таблицы, листинги, ROM и диски пробников |
-| `.ai/`, `.codegraph/` | Локальные материалы для ИИ и индекс кода; не публикуются |
-
-Все команды ниже запускаются из корня репозитория.
-
-### Игровой образ
-
-```sh
 python -m tools.build
 ```
 
-Без аргументов сборка создаёт `prince.fdd` со стартом в комнате 1.
+The default build creates `prince.fdd` and starts in room 1.
+Mount it in drive A and boot from disk.
+Once the boot ROM finishes reading, start the program from RAM using Reset + Block (F12 in `v6emul`).
+In `v6emul`, use `-fdd prince.fdd --fdd-autoboot`, then `RESTART`; do not pass `-rom`.
+The current build uses four 32 KiB windows on a single EDD device.
+Leave the disk mounted: room graphics may be loaded when changing screens.
+Changing stories within a room does not require a disk read.
 
-Смонтируйте `prince.fdd` в дисковод A и загрузитесь с дискеты. После того как загрузочное ПЗУ закончило чтение, запустите программу из ОЗУ (`СБР`+`БЛК`, в тестовом клиенте `v6emul` — F12). В `v6emul` используйте `-fdd prince.fdd --fdd-autoboot` и `RESTART`, без `-rom`. Нужен один ЭДД на 128 КиБ.
+### Controls
 
-- **← / →** — бег; **Shift + ← / →** — осторожный шаг. У кромки принц один раз проверяет пустоту ногой; удержание не повторяет шаг, а отдельное повторное нажатие позволяет намеренно сойти. Короткое нажатие в обратную сторону из стойки разворачивает принца на месте, не сдвигая его с края пола.
-- **↑** на месте — прыжок вверх или вход в открытую дверь. Для захвата уступа встаньте рядом лицом к его краю и удерживайте **↑** или **Shift** на вершине прыжка или при падении в зоне захвата. В висе удерживайте **Shift**, **↑** подтягивает, а отпускание **Shift** или новое нажатие **↓** отпускает руки.
-- **↓** у края пола — лицом к обрыву шаг вниз; спиной к доступному обрыву спуск с захватом до положения виса; на сплошной опоре приседание.
-- **← / → + ↑** — прыжок в сторону; если принц уже бежит, получится длинный прыжок с разбега.
-- **↓** рядом с мечом — подобрать; рядом с зельем — выпить. Если просто пройти мимо зелья, оно останется на полу. При встрече со стражником принц с мечом встаёт в боевую стойку. В стойке стрелки — боевые шаги, **Shift** — удар, **Ctrl** — парирование, **↓** — убрать меч.
-- **Ctrl + ↓** — начать уровень заново, в том числе после поражения или прохождения.
+| Input | Action |
+| --- | --- |
+| **← / →** | Run. A short press in the opposite direction while standing turns the Prince in place. |
+| **Shift + ← / →** | Take a careful step. At a bare edge, the Prince tests the gap once; release and press again to step off deliberately. |
+| **↑** | Jump straight up or enter an open doorway. Hold **↑** or **Shift** to catch a reachable ledge during a jump or fall. |
+| **← / → + ↑** | Jump sideways, or jump farther if already running. |
+| **↓** | Crouch on solid ground; step off a ledge when facing it, or climb down to hang when facing away from a reachable ledge. Pick up the sword or drink a potion when close enough. |
+| **While hanging** | Hold **Shift** to stay on the ledge, press **↑** to pull up, or release **Shift** or press **↓** again to let go. |
+| **In combat** | Use **← / →** to step, **Shift** to strike, **Ctrl** to parry, and **↓** to put away the sword. |
+| **Ctrl + ↓** | Restart the level, including after defeat or completion. |
 
-Чтобы выйти из камеры, спуститесь на нижний ярус и дайте шаткой плите провалиться. Меч лежит в комнате 15. Нажимные плиты управляют решётками по связям оригинальной карты; дверь в комнате 9 открывает плита на верхней полке в той же комнате. Встаньте перед открытой лестницей и нажмите **↑**. Подъём завершится надписью `LEVEL 1 COMPLETE`.
+To leave the starting cell, descend to the bottom story and let the loose floor panel fall.
+The sword is in room 15; fights take place in the rooms with guards, not in a separate arena.
+Pressure plates control gates according to the original map.
+The upper ledge plate in room 9 opens the exit; stand in front of the open staircase and press **↑** to finish the level.
+The status bar starts at 60 minutes and counts down with gameplay.
 
-Не вынимайте дискету. Код, карта, спрайты и состояние уровня остаются в памяти; стартовая комната кэшируется в ЭДД, оформление остальных читается при входе на их экран. При смене комнаты экран ненадолго гаснет. Очистка маски переднего плана выполняется блоками по 32 байта в ОЗУ; чтение с дискеты и декодирование фона по-прежнему входят в паузу. Переход на другой ярус внутри комнаты не читает дискету.
+### Repository layout
 
-Изображение комнаты занимает 256×246 внутри растра 256×256; снизу остаются 10 строк статуса. Игровая сетка — десять колонок по 24 пикселя и три яруса по 82. Полосы по 8 пикселей с краёв показывают соседние комнаты и не добавляют игровых клеток. Фон и маска переднего плана используют один масштаб; линии приземления — 68, 150 и 232, после учёта трёх строк, срезанных при экспорте DOS-графики. Опора, ловушки и нажимные плиты используют точку под ногами, а не якорь спрайта. Для захвата проверяется край пола перед руками, после чего поза привязывается к краю.
+| Path | Contents |
+| --- | --- |
+| `src/` | Assembly source for the game and boot loader |
+| `assets/` | Editable PNG artwork |
+| `tools/` | Build, asset export, and profiling tools |
+| `tests/` | Emulator checks |
+| `docs/` | Specification and technical documentation |
+| `build/` | Generated tables, listings, ROM images, and probe disks |
+| `.ai/`, `.codegraph/` | Local AI materials and code index; not published |
 
-В центре строки состояния отображается оставшееся время в минутах: отсчёт начинается с 60 и идёт по игровым кадрам.
+### Emulator checks
 
-Для эмуляторных проверок после сборки нужны `msgpack` и `v6emul`.
-Первым аргументом можно передать путь к загрузочному ПЗУ.
+After building, install `msgpack` to run the test modules.
+Pass a boot ROM path as the first argument if it is not installed at the default location.
 
 ```sh
 xvfb-run -a python -m tests.test_world_start
 xvfb-run -a python -m tests.test_world_careful
 ```
 
-Первый сценарий проверяет холодный старт с удержанием **→**, второй проверяет осторожный подход, пробу ногой, отдельную команду схода и прыжки с кромки.
-Остальные сценарии находятся в [`tests/`](tests/); запускайте каждый так же через `python -m tests.<имя_модуля>`.
+The first scenario holds **→** from a cold boot and checks the starting platform edge and landing.
+The second covers the careful approach, foot probe, deliberate step off, and jumps from the edge.
+Run the other modules in [`tests/`](tests/) the same way: `python -m tests.<module_name>`.
 
-### Правка графики
+## Edit the artwork
 
-Исходная графика - PNG в [`assets/`](assets/).
-Правьте их в графическом редакторе и пересобирайте образ: `python -m tools.build` упакует слои комнат, спрайты и решётки.
-`FRAMEDEF.S`, `SEQTABLE.S` и `LEVEL1` из Apple II по-прежнему задают привязки кадров, анимацию и карту, а не пиксели.
+Edit the PNGs in [`assets/`](assets/) and rebuild to repack the room layers, sprites, and gates.
+The Apple II `FRAMEDEF.S`, `SEQTABLE.S`, and `LEVEL1` files supply frame positioning, animation, and map data rather than pixels.
 
-- [`assets/rooms/`](assets/rooms/) - фон `<номер>.png` и маска `<номер>-foreground.png` каждой комнаты, оба 240×189. Цвета фона: `#000000`, `#202040`, `#808080`, `#406080`. В маске белый скрывает пиксели принца, чёрный оставляет их видимыми. При переносе колонны поправьте оба файла. Фоны и маски происходят из [SDLPoP](https://github.com/NagyD/SDLPoP/tree/f7be2e939375d369d26e1d10bcdd5ca74d3002a2): маска снята с прохода переднего плана (`draw_wipes(1)`, `draw_table(1)`), включая непрозрачный чёрный.
-  Фон камеры (`1.png`) сверен с кадром DOS: сохранены потолочная кромка, кладка, решётка, держатели факелов и щебень. Пламя удалено из фонов первого уровня.
-- [`assets/actor/`](assets/actor/) - отдельные кадры для игрового и боевого режимов; [`assets/sword/`](assets/sword/), [`assets/gate/`](assets/gate/) и [`assets/background/`](assets/background/) - мечи, решётки и фон боевого пробника.
-  У индексированных PNG сохраняйте порядок цветов: индекс 0 у спрайтов прозрачен, 1 и 2 включают по одной видеоплоскости, 3 - обе; у фонов 0 непрозрачен.
-  Для решёток используются только индексы 0 и 1.
-  Не меняйте холсты без соответствующей правки привязок.
-- [`assets/guard/`](assets/guard/) - спрайты тела стражника из MS-DOS `GUARD.DAT` (ресурсы 753–784), сведённые к трём цветам и прозрачности.
-  Порядок поз и привязка меча остаются из Apple II.
-- [`assets/hud/health.png`](assets/hud/health.png) - четыре значка здоровья по 8×7: пустой и полный у принца, затем пустой и полный у стражника.
-- [`assets/dungeon/loose.png`](assets/dungeon/loose.png) - редактируемая доска шаткой плиты, 24×6 пикселей в палитре комнат.
-  Сборка формирует кадры падения и добавляет обломки на нижнюю опору, в том числе в связанной комнате.
-- [`assets/dungeon/flask.png`](assets/dungeon/flask.png) - спрайт зелья шириной один байт (8 пикселей), с теми же индексами прозрачности и цвета, что и у принца.
-- [`assets/dungeon/`](assets/dungeon/) - оригинальные фазы выдвижных шипов из [SDLPoP `data/VDUNGEON`](https://github.com/NagyD/SDLPoP/tree/f7be2e939375d369d26e1d10bcdd5ca74d3002a2/data/VDUNGEON).
-  Сборка совмещает задний и передний рисунок по смещениям [`draw_tile_anim` / `draw_tile_fore`](https://github.com/NagyD/SDLPoP/blob/f7be2e939375d369d26e1d10bcdd5ca74d3002a2/src/seg008.c#L644-L701) и масштабирует их вместе с сеткой комнаты.
+- [`assets/rooms/`](assets/rooms/) contains a 240×189 background and foreground mask for each room.
+  The background palette is `#000000`, `#202040`, `#808080`, and `#406080`; white mask pixels hide the Prince and black pixels leave him visible.
+  Update both files when moving foreground geometry.
+  Backgrounds and masks are derived from [SDLPoP](https://github.com/NagyD/SDLPoP/tree/f7be2e939375d369d26e1d10bcdd5ca74d3002a2); the mask captures the foreground pass (`draw_wipes(1)`, `draw_table(1)`), including opaque black.
+- [`assets/actor/`](assets/actor/), [`assets/sword/`](assets/sword/), [`assets/gate/`](assets/gate/), and [`assets/background/`](assets/background/) contain character frames, sword sprites, gate artwork, and combat probe backgrounds.
+  Preserve indexed PNG palette order: sprite index 0 is transparent, indices 1 and 2 enable one bitplane each, and 3 enables both.
+  Background index 0 is opaque; gates use only indices 0 and 1.
+  If canvas dimensions change, update the corresponding positioning data.
+- [`assets/guard/`](assets/guard/) contains guard sprites adapted from MS-DOS `GUARD.DAT` resources 753–784; animation order and sword positioning come from Apple II.
+- [`assets/hud/health.png`](assets/hud/health.png) holds four 8×7 health markers: empty and full for the Prince, then empty and full for the guard.
+- [`assets/dungeon/loose.png`](assets/dungeon/loose.png) is the editable 24×6 loose floor panel; the build generates fall frames and debris on the floor below, including in a connected room.
+- [`assets/dungeon/flask.png`](assets/dungeon/flask.png) is an 8-pixel-wide potion sprite with the same transparency and palette rules as the Prince.
+- Spike frames in [`assets/dungeon/`](assets/dungeon/) come from [SDLPoP `data/VDUNGEON`](https://github.com/NagyD/SDLPoP/tree/f7be2e939375d369d26e1d10bcdd5ca74d3002a2/data/VDUNGEON).
+  The build combines the rear and front graphics with the [`draw_tile_anim` / `draw_tile_fore` offsets](https://github.com/NagyD/SDLPoP/blob/f7be2e939375d369d26e1d10bcdd5ca74d3002a2/src/seg008.c#L644-L701) and scales them to the room grid.
 
-[`python -m tools.export_art`](tools/export_art.py) экспортирует исходную графику Apple II и прежний боевой фон.
-Обычная сборка его не вызывает; экспорт перезаписывает правки этих PNG.
-Замеры объёма банков запускаются через `python -m tools.measure_asset_banks`.
-Для замеров пополнения кэша сначала выполните `python -m tools.build --combat-entry --compact-strike`, затем `xvfb-run -a python -m tools.measure_strike_refill`.
+The 256×256 game frame reserves the bottom 10 lines for the HUD.
+Rooms use a grid of ten 24-pixel columns and three 82-pixel stories, with 8-pixel strips showing adjacent rooms rather than adding tiles.
+The floor contact lines are at Y=68, 150, and 232; floor support, traps, and plates use a contact point under the Prince's feet rather than the sprite anchor.
 
-### Отдельные пробники
+[`python -m tools.export_art`](tools/export_art.py) exports Apple II artwork and the legacy combat background.
+The normal build does not call it; running the exporter can overwrite edits to those PNGs.
+Measure asset banks with `python -m tools.measure_asset_banks`.
+To measure cache refills, first run `python -m tools.build --combat-entry --compact-strike`, then `xvfb-run -a python -m tools.measure_strike_refill`.
 
-Чтобы собрать старый изолированный пробник движения, используйте `python -m tools.build --walk-probe --room 3 --floor-row 1 --boot-disk`; результат - `build/prince-walk.fdd`.
+## Development probes
 
-Боевой режим использует кадры и сценарии анимации из исходников Apple II.
-Он включает шаги, удары, парирование, здоровье и решётки с плитами выбранного ряда LEVEL1.
-При подготовке кадра две плоскости персонажей собираются в ОЗУ; готовые полосы выводятся за лучом.
-Восемь фаз по X хранятся в ЭДД; часть фаз для продолжения удара генерируется по требованию.
-Команда ниже создаёт отдельный `build/prince-combat.fdd` и не перезаписывает игровой `prince.fdd`.
+The standalone walking probe builds `build/prince-walk.fdd`:
+
+```sh
+python -m tools.build --walk-probe --room 3 --floor-row 1 --boot-disk
+```
+
+The standalone combat probe builds `build/prince-combat.fdd` without overwriting the game disk:
 
 ```sh
 python -m tools.build --combat-entry --hybrid-strike --guard-drill \
   --room 5 --floor-row 0 --guard-dx -8 --boot-disk
 ```
 
-Смонтируйте `build/prince-combat.fdd` в дисковод A, загрузитесь с дискеты через ПЗУ и, когда оно закончит чтение, запустите программу из ОЗУ (`СБР`+`БЛК`, в тестовом клиенте `v6emul` - F12).
-В `v6emul` флаг `--fdd-autoboot` выполняет только этап сброса с включённым ПЗУ; для старта из ОЗУ нужен `RESTART`.
-Не передавайте `-rom`: этот запуск должен загрузить и код, и ассеты с одной дискеты.
-Нужен один ЭДД на 128 КиБ.
-Клавиши в бою: стрелки ←/→ - шаг, Shift - удар, Ctrl - парирование.
+Boot the combat probe the same way as the main game.
+Use **← / →** to step, **Shift** to strike, **Ctrl** to parry, and **↑** after a defeat to start another bout.
+The plate under the guard opens both gates in room 5; the other plates on that story operate only the right gate.
+After the first load, the combat probe can restart from its EDD cache without the floppy.
 
-В комнате 5 плита под стражником открывает обе решётки. Другие плиты этого ряда управляют только правой. Когда здоровье одного из бойцов падает до нуля, ↑ начинает бой заново: восстанавливает здоровье, исходные позиции и состояния решёток. Повторный бой использует уже загруженный кэш ЭДД; дискету можно извлечь после первой загрузки.
+To run an explicit probe build made without `--boot-disk`, use `v6emul -rom build/prototype.rom -fdd build/phases.fdd`.
+Do not mix modes: the boot-disk ROM expects assets starting at cylinder 4, while `build/phases.fdd` stores them from cylinder 0.
+The profiling flags in `tools.build` select their own media.
 
-Дискета raw, без файловой системы. Цилиндр 0 содержит системную запись и резидентный загрузчик, с цилиндра 1 лежит игровой код, с 4 — загрузочный кэш ЭДД. Оформление комнат `prince.fdd` хранится с цилиндра 18. Пробники используют только код и кэш ЭДД.
-
-В `v6emul` оба ПЗУ загрузили пробник с дискеты без `-rom`; обе открытые решётки сверены с графикой в VRAM. Ранее все 128 КиБ ЭДД побайтно совпали с `phases.fdd`. В профиле последнего шага вперёд при `--dx -5 --guard-dx -1` минимальный запас по 32 фазам с учётом записи второй решётки — 16 732 такта до учёта IRQ и накладных расходов цикла. На железе не проверялось.
-
-В явной сборке без `--boot-disk` остаётся режим разработки: `v6emul -rom build/prototype.rom -fdd build/phases.fdd`.
-Не смешивайте файлы двух режимов: собранный с `--boot-disk` `build/prototype.rom` ожидает ассеты с цилиндра 4, а `build/phases.fdd` содержит их с цилиндра 0.
-Ключи профилирования `tools.build` сами выбирают нужный образ.
-
-Дискета не использует архивное сжатие: игровые блоки читаются сразу в ОЗУ или ЭДД.
-Фоны игрового образа хранятся как компактные потоки для двух видеоплоскостей и декодируются при входе в комнату.
-Вариант «вся игра в одном 32-КиБ ROM» не развиваем; [замеры LZU5](docs/ROM-COMPRESSION.md) оставлены для справки.
+Boot disks are raw images without a filesystem.
+Cylinder 0 holds the system record and resident loader, cylinder 1 starts the game code, and cylinder 4 starts the EDD preload.
+Room graphics for `prince.fdd` start at cylinder 18 and use compact streams for two bitplanes.
+The probes contain only the code and EDD preload.
+See the [LZU5 measurements](docs/ROM-COMPRESSION.md) for the earlier single-ROM size investigation.
