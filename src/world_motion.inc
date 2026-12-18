@@ -25,7 +25,7 @@ world_kid_action: .db 0
 world_suppress:   .db 0
 world_edge:       .db 0
 world_pose_base:  .db 0
-world_wall_lock:  .db 0
+world_wall_lock:  .db 0          ; collision lane bit retained while held
 world_wall_hit:   .db 0
 world_foot_tested: .db 0
 world_careful_dx: .db 0
@@ -298,14 +298,13 @@ world_ledge_keys_drop:
     mvi a,6
     ret
 world_default_dir:
-    lda world_wall_lock
-    ora a
-    jz world_default_unlocked
     lda walk_held
     ani 5
+    mov c,a
     jz world_default_unlock
-    xra a
-    ret
+    lda world_wall_lock
+    ana c
+    jnz world_idle_stop
 world_default_unlock:
     xra a
     sta world_wall_lock
@@ -1006,7 +1005,7 @@ world_fall_step_hit:
     jmp world_fall_bounce
 world_fall_step_ground:
     call world_start_hardbump
-    mvi a,1
+    lda walk_direction
     sta world_wall_lock
     xra a
     sta world_state
@@ -1635,7 +1634,7 @@ world_wall_ground:
 world_wall_hard:
     call world_start_hardbump
 world_wall_finish:
-    mvi a,1
+    lda walk_direction
     sta world_wall_lock
     jmp world_idle_floor_ok
 
