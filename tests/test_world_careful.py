@@ -226,6 +226,99 @@ def run(proc, port):
         # Mirrored left edge, story 0 (support 91..200; left-facing anchor = foot - 6).
         careful_edge(1, 0, 95, 85, LEFT_DIR, LEFT, RIGHT, RIGHT_DIR, False)
 
+        # --- Unsupported room seam 3 -> 9 on story 1: the first careful
+        # command must stop and probe the tested edge instead of stepping
+        # across the seam into room 9's missing floor entry.
+        boot()
+        stage(3, 245, 1, RIGHT_DIR)
+        key(SHIFT)
+        key(RIGHT)
+        try:
+            for _ in range(300):
+                frames(1)
+                assert state()[:2] == (3, 1) and read('world_life') == 3, (
+                    f'first careful command crossed the unsupported 3 -> 9 seam: '
+                    f'{state()}')
+                if read('world_foot_tested'):
+                    break
+            else:
+                raise AssertionError(
+                    f'careful approach never probed the 3 -> 9 edge: {state()}')
+            assert read('world_state') == 1, 'edge probe has no animation'
+            assert x_position() == 255, (
+                f'edge probe did not stop at the room 3 foot edge: {x_position()}')
+            first = shot()
+            frames(8)
+            assert differs(first, shot()), 'edge probe animation is not visible'
+            for _ in range(160):
+                frames(1)
+                assert state()[:2] == (3, 1) and x_position() == 255
+                assert read('world_life') == 3
+                if read('world_state') == 0:
+                    break
+            else:
+                raise AssertionError('3 -> 9 edge probe never returned to idle')
+            assert read('world_foot_tested') == 1
+            frames(55)
+            assert state() == (3, 1, 0, 255, 3), state()
+        finally:
+            key(SHIFT, False)
+            key(RIGHT, False)
+        frames(6)
+
+        # A fresh separate command may commit the deliberate step across
+        # the unsupported seam; the destination void still drops him.
+        key(SHIFT)
+        key(RIGHT)
+        try:
+            crossed = fell = False
+            for _ in range(200):
+                frames(1)
+                current = state()
+                if current[0] == 9:
+                    crossed = True
+                    assert current[1] == 1 and current[4] == 3, (
+                        f'second careful step moved story or lost health at 3 -> 9: '
+                        f'{current}')
+                    assert read('walk_direction') == RIGHT_DIR, (
+                        f'second careful step lost facing at 3 -> 9: {current}')
+                if crossed and current[2] == 4:
+                    fell = True
+                    break
+            assert crossed, 'separate second careful command did not cross 3 -> 9'
+            assert fell, 'unsupported 3 -> 9 destination did not drop the Prince'
+        finally:
+            key(SHIFT, False)
+            key(RIGHT, False)
+
+        # --- Supported seam works in both directions: careful stride may
+        # cross when the destination floor supports the landing anchor.
+        for number, start, row, direction, keycode, target in (
+                (2, 245, 1, RIGHT_DIR, RIGHT, 3),
+                (3, 15, 1, LEFT_DIR, LEFT, 2)):
+            boot()
+            stage(number, start, row, direction)
+            key(SHIFT)
+            key(keycode)
+            try:
+                for _ in range(30):
+                    frames(1)
+                    if read('world_state') == 1:
+                        break
+                else:
+                    raise AssertionError(
+                        f'careful step from room {number} did not start: {state()}')
+            finally:
+                key(SHIFT, False)
+                key(keycode, False)
+            wait_idle()
+            assert room() == target, (
+                f'supported careful seam {number} -> {target} did not cross: '
+                f'{state()}')
+            assert read('world_row') == row and read('world_life') == 3
+            assert read('world_foot_tested') == 0, (
+                'supported seam was mistaken for an unsupported edge probe')
+
         # --- A02: run from the last support, both facings, then jumps.
         for number, row, edge_anchor, direction, keycode in (
                 (1, 1, 111, RIGHT_DIR, RIGHT),

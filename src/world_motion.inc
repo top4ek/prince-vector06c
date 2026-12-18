@@ -416,7 +416,7 @@ world_begin_walk:
     ; Open passage with no floor ahead is a bare edge; keep the F05
     ; rubble/masonry reaction when the passage itself is blocked.
     call world_ahead_barrier
-    jc world_wall_ground
+    jnc world_wall_ground
 world_careful_test:
     mvi a,1
     sta world_foot_tested
@@ -728,10 +728,11 @@ world_careful_stride:
     mvi d,walk_right_dx
 world_careful_probe:
     call world_anchor_lane
-    rc                       ; room transition checks its destination
+    jc world_careful_seam
     push d
     call world_probe_step_floor
     pop d
+world_careful_checked:
     rc
     mov a,d
     ora a
@@ -739,9 +740,47 @@ world_careful_probe:
     dcr d
     jnz world_careful_probe
     ret
+world_careful_seam:
+    call world_seam_floor_ok
+    jmp world_careful_checked
 world_careful_shorten_left:
     inr d
     jnz world_careful_probe
+    ret
+
+; A = wrapped target anchor from lane_step, D = signed candidate stride.
+; Carry set when the target resolves to supported floor either in this
+; room's edge bleed or after the seam transition (with open passage).
+world_seam_floor_ok:
+    push d
+    push psw
+    call world_probe_floor
+    pop b
+    jc world_seam_floor_ret
+    mov a,d
+    ora a
+    mov a,b
+    jm world_seam_floor_left
+    lxi d,world_rec_right
+    adi lane_overshoot_right
+    jmp world_seam_floor_probe
+world_seam_floor_left:
+    lxi d,world_rec_left
+    adi lane_overshoot_left
+world_seam_floor_probe:
+    push psw
+    call world_link
+    pop b
+    jnc world_seam_floor_ret
+    mov a,b
+    call world_weight_x
+    sta world_foot_x
+    lxi d,world_rec_number
+    dad d
+    mov a,m
+    call world_floor_room
+world_seam_floor_ret:
+    pop d
     ret
 
 world_advance_run:
@@ -1673,8 +1712,7 @@ world_ahead_barrier:
     lda placement_dx
     adi walk_anchor
     mov b,a
-    lda walk_direction
-    cpi 1
+    call world_dir_left
     mov a,b
     jz world_ahead_left
     adi 1
@@ -1682,9 +1720,19 @@ world_ahead_barrier:
 world_ahead_left:
     sui 1
 world_ahead_probe:
+    cpi walk_tile_left
+    jc world_ahead_seam
+    cpi walk_tile_right
+    jnc world_ahead_seam
     call world_probe_passage
-    cmc
     ret
+world_ahead_seam:
+    call world_dir_left
+    lxi d,world_rec_left
+    jz world_ahead_seam_link
+    lxi d,world_rec_right
+world_ahead_seam_link:
+    jmp world_link
 
 ; ---------------------------------------------------------------------------
 ; Position and room links
@@ -1855,17 +1903,17 @@ world_probe_floor:
     ora a
     ret
 world_floor_check:
-    lda world_foot_x
-    ; A = physical foot X. Carry set when X lies on a visible top span.
-world_floor_table:
-    sta world_foot_x
-    push h
     push d
-    push b
     lhld walk_room
     lxi d,world_rec_number
     dad d
     mov a,m
+    pop d
+; A = one-based room number, world_foot_x is the contact X.
+world_floor_room:
+    push h
+    push d
+    push b
     dcr a
     mov c,a
     add a
