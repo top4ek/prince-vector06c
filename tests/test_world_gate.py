@@ -1,4 +1,4 @@
-"""Exercise the room 5 gate on the built disk: python test_world_gate.py [boot ROM]."""
+"""Exercise the room 5 gate on the built disk: python -m tests.test_world_gate [boot ROM]."""
 
 import re
 import socket
@@ -23,7 +23,7 @@ def run(proc, port):
             time.sleep(.025)
     sock.settimeout(20)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',
             listing, re.M | re.I)}

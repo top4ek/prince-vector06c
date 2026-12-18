@@ -2,7 +2,8 @@
 """Measure Apple II banks against the Vector 2+2 strip format, without building a ROM."""
 import re
 
-from build import POP, definitions
+from .build import definitions
+from .paths import POP
 
 
 def images(data):

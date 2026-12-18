@@ -21,7 +21,7 @@ def run(port, scenario):
                 raise
             time.sleep(.025)
     sock.settimeout(20)
-    listing = Path('prototype.lst').read_text()
+    listing = Path('build/prototype.lst').read_text()
     labels = {name: int(addr, 16) for addr, name in re.findall(
         r'^([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):', listing, re.M | re.I)}
 

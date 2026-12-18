@@ -1,6 +1,6 @@
 """Layered moving-object compositor proof on the built disk.
 
-Run with ``python test_world_compositor.py [boots.bin]`` after building.
+Run with ``python -m tests.test_world_compositor [boots.bin]`` after building.
 The scene is room 5: gate (5,5) animates while the raised button (5,6)
 overlaps its projected bar strip.  The check proves old-footprint
 restoration, current-underlay restoration when the button sinks, static
@@ -20,8 +20,8 @@ import msgpack
 
 def check_generated_overlaps():
     """The overlap strips must come from patch geometry, masks and state maps."""
-    import build
-    import level1
+    from tools import build
+    from tools import level1
 
     level = level1.load()
     assets = level.room_assets()
@@ -108,7 +108,7 @@ def run(proc, port):
             time.sleep(.025)
     sock.settimeout(20)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):', listing,
             re.M | re.I)}

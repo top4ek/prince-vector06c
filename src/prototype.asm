@@ -701,7 +701,7 @@ health_next:
 ; Seven scanlines, bottom first; ivory fill or grey outline on black.
 ; Mirror the bases at the outer edges so both tips point inward.
 prince_health_spent:
-    .incbin "health.bin"
+    .incbin "../build/health.bin"
 guard_health_spent = prince_health_spent + 28
 
 prepare_guard_windup:
@@ -3791,14 +3791,14 @@ dirty_now = scratch - 256
 .endif
 dirty_previous = dirty_now + column_count * 2
 copy_spans = dirty_previous + column_count * 2
-.include "scene.inc"
+.include "../build/scene.inc"
 .if !WALK_PROBE
 background:
-    .incbin "background.bin"
+    .incbin "../build/background.bin"
 .endif
 .if SCENE_GATE
 gate_art:
-    .incbin "gate.bin"
+    .incbin "../build/gate.bin"
 .endif
 .if WORLD
     ; Use the shift table's alignment padding for the mask decoder.
@@ -3839,7 +3839,7 @@ load_bank: .db 0
     .include "world_patches_early.inc"
 .endif
 .if !PHASE_CACHE || HYBRID_STRIKE || WALK_PROBE
-    .include "shift.inc"
+    .include "../build/shift.inc"
 .endif
 
 .if PHASE_CACHE

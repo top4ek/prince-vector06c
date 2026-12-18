@@ -1039,7 +1039,7 @@ world_time_glyphs:
     .db 7,5,7,5,7           ; 8
     .db 7,1,7,5,7           ; 9
 
-world_health_art: .incbin "health.bin"
+world_health_art: .incbin "../build/health.bin"
 world_action_lengths: .db 1,6,8,2,5,6,3,2,14,1,9
 world_prince_art:
     .dw world_prince_ready_left,world_prince_ready_right

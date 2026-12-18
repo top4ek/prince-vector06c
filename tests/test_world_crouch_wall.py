@@ -1,6 +1,6 @@
 """F05 crouch and wall reactions, checked through the built disk in v6emul.
 
-Run with ``python test_world_crouch_wall.py [path/to/boots.bin]`` after building.
+Run with ``python -m tests.test_world_crouch_wall [path/to/boots.bin]`` after building.
 The scenarios use real arrow/Shift keys and screen captures; memory writes
 only stage the starting room/story/position or a falling start scene.
 """
@@ -32,11 +32,11 @@ def run(proc, port):
             time.sleep(.025)
     sock.settimeout(20)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',
             listing, re.M | re.I)}
-        scene = Path('scene.inc').read_text()
+        scene = Path('build/scene.inc').read_text()
         fall_cursor = {}
         for side in ('left', 'right'):
             for suffix in ('', '_end'):

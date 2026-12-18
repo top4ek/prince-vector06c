@@ -33,7 +33,7 @@ def run(port):
         def frames(count):
             cmd(50, maxFrames=count, maxCycles=0, haltExit=False)
 
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):', listing, re.M | re.I)}
         room21 = int(re.search(r'walk_room_21:\s*\n([0-9a-f]{4})', listing, re.I)[1], 16)

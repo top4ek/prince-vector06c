@@ -1,6 +1,6 @@
 """Ledge grab, pull-up, let-go and the exit plate's grabbable edge.
 
-Run with ``python test_world_ledge.py [path/to/boots.bin]`` after building.
+Run with ``python -m tests.test_world_ledge [path/to/boots.bin]`` after building.
 
 Seam: the built FDD in v6emul, real arrow keys, and the picture the player
 sees. Memory writes stage the starting room, story, position and facing and
@@ -83,7 +83,7 @@ def run(proc, port):
             time.sleep(.025)
     sock.settimeout(20)
     with sock, sock.makefile('rb') as stream:
-        listing = Path('prototype.lst').read_text()
+        listing = Path('build/prototype.lst').read_text()
         lines = listing.splitlines()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^\s*([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',

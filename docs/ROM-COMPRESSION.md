@@ -12,7 +12,10 @@ wine lzu5.exe input.bin output.lzu5
 wine lzu5.exe -u input.bin output-max.lzu5
 ```
 
-Срез порта: `python build.py --combat-entry --hybrid-strike --guard-drill --room 5 --floor-row 0 --boot-disk`. ROM — `prototype.rom`; образ ЭДД — первые 131 072 байта `phases.fdd`, включая выравнивание и оригинальные банки. Поток предсдвинутых фаз отдельно склеен из восьми полезных нагрузок по `phase_slots` и размерам, которые печатает сборка; без выравнивания и Apple II-банков. Названия файлов внутри остальных групп отсортированы лексикографически перед склейкой.
+Срез порта: `python -m tools.build --combat-entry --hybrid-strike --guard-drill --room 5 --floor-row 0 --boot-disk`.
+ROM - `build/prototype.rom`; образ ЭДД - первые 131 072 байта `build/phases.fdd`, включая выравнивание и оригинальные банки.
+Поток предсдвинутых фаз отдельно склеен из восьми полезных нагрузок по `phase_slots` и размерам, которые печатает сборка, без выравнивания и Apple II-банков.
+Названия файлов внутри остальных групп отсортированы лексикографически перед склейкой.
 
 - Уровни: все пятнадцать `LEVEL0`–`LEVEL14` из [Apple II Levels](https://github.com/jmechner/Prince-of-Persia-Apple-II/tree/master/01%20POP%20Source/Levels).
 - Базовая графика пробника: `IMG.CHTAB1/2/3/4.GD` и `IMG.BGTAB1.DUN/IMG.BGTAB2.DUN` из [Apple II Images](https://github.com/jmechner/Prince-of-Persia-Apple-II/tree/master/01%20POP%20Source/Images). Полный набор — все 16 банков `IMG.*TAB*` из этого каталога, с палацем и остальными противниками.
