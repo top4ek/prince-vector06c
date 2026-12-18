@@ -3834,6 +3834,9 @@ load_finished:
     ret
 load_bank: .db 0
 .endif
+.if WORLD
+    .include "world_seam.inc"
+.endif
 .if !PHASE_CACHE || HYBRID_STRIKE || WALK_PROBE
     .include "shift.inc"
 .endif

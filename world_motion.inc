@@ -1480,6 +1480,12 @@ world_fit_body_ready:
     jc world_fit_body_done
     mov a,c
     sta world_probe_x       ; leading-edge screen X
+    ; The 8-pixel strips at the room edges show neighbor art; the body
+    ; may enter that strip while its foot is still on this room's floor.
+    cpi walk_tile_left
+    jc world_fit_body_done
+    cpi walk_tile_right
+    jnc world_fit_body_done
     call world_probe_tile
     cpi 20                  ; full masonry block, not a foreground post
     jz world_fit_block
@@ -1496,6 +1502,7 @@ world_fit_side_mod:
     sta wclip_col
     lda world_probe_x
     sui TILE_WIDTH
+    jc world_fit_body_done  ; no left tile before the playable lane
     cpi TILE_ORIGIN
     jc world_fit_body_done
     call world_probe_tile
@@ -1719,7 +1726,7 @@ world_ahead_probe:
 world_step_dx:
     push d
     call world_anchor_lane
-    jc world_step_cross
+    jc world_step_boundary
     push psw
     call world_probe_passage
     pop b
@@ -1743,22 +1750,6 @@ world_step_commit:
     call world_motion_support
     pop d
     stc
-    ret
-world_step_cross:
-    mov c,a
-    mov a,d
-    ora a
-    mov a,c
-    jm world_step_cross_check
-    push psw
-    call world_anchor_x
-    call world_probe_passage
-    pop b
-    jnc world_step_fail
-    mov a,b
-world_step_cross_check:
-    call world_cross_dispatch
-    pop d
     ret
 world_step_fail:
     pop d
