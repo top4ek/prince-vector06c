@@ -116,6 +116,8 @@ world_probe_here_floor:
     call world_anchor_x
     jmp world_probe_floor
 
+; Terminal finalizers jump into the main loop and never return.  Call them
+; with jmp, not call, so no return address is left on the stack.
 world_finish_cursor:
     lhld cursor
     jmp world_finish_hl
@@ -224,8 +226,7 @@ world_dispatch_action:
     jmp world_hold_idle
 
 world_action_walk:
-    call world_begin_walk
-    jmp world_action_entered
+    jmp world_begin_walk
 world_action_run:
     call world_begin_run
     jmp world_action_entered
@@ -246,7 +247,7 @@ world_action_drop:
 world_action_turn:
     call world_begin_turn
 world_action_entered:
-    call world_finish_cursor
+    jmp world_finish_cursor
 
 ; Up is an edge for a jump; when hanging, holding it pulls the Prince up.
 world_default_action:
@@ -403,6 +404,8 @@ world_want_facing:
 ; ---------------------------------------------------------------------------
 ; Public starters
 
+; Terminal walk starter: both its normal start and its wall-reaction branch
+; enter the main loop, so callers must jump here.
 world_begin_walk:
     xra a
     sta world_careful_dx
@@ -450,7 +453,7 @@ world_walk_start:
     mvi a,1
     sta world_state
     xra a
-    ret
+    jmp world_action_entered
 
 world_begin_run:
     call world_dir_left
@@ -714,8 +717,7 @@ world_walk_after_move:
     jz world_hold_idle
     cpi 1
     jnz world_dispatch_action
-    call world_begin_walk
-    call world_finish_cursor
+    jmp world_begin_walk
 
 ; Apple II COLL.S GETFWDDIST shortens a careful step at an edge or
 ; barrier. A stride is shorter than one tile, so back up an unsupported
@@ -861,7 +863,7 @@ world_jump_land:
     xra a
     sta world_jump_run
     call world_begin_fall
-    call world_finish_cursor
+    jmp world_finish_cursor
 world_jump_floor:
     ; Run the landing hook while world_state is still the jump: the hazard
     ; treats 3/4 as a landing, so active spikes impale even with Shift.
@@ -1240,17 +1242,17 @@ world_advance_ledge:
     jz world_ledge_climb
     cpi 6
     jz world_ledge_drop
-    call world_finish_cursor
+    jmp world_finish_cursor
 world_ledge_climb:
     call world_begin_climb
-    call world_finish_cursor
+    jmp world_finish_cursor
 world_ledge_drop:
     ; Let go: if the current story has a floor underfoot the Prince lands
     ; on it; otherwise he falls to the story below.
     call world_probe_here_floor
     jc world_ledge_drop_landed
     call world_begin_fall
-    call world_finish_cursor
+    jmp world_finish_cursor
 world_ledge_drop_landed:
     call world_loose_landed
     jmp world_idle_floor_ok
@@ -1409,7 +1411,7 @@ world_hold_idle:
     call world_probe_here_floor
     jc world_idle_floor_ok
     call world_begin_fall
-    call world_finish_cursor
+    jmp world_finish_cursor
 world_idle_floor_ok:
     xra a
     sta world_state
@@ -2729,7 +2731,7 @@ world_advance_climbdown:
     jmp world_finish_hl
 world_climbdown_done:
     call world_begin_ledge
-    call world_finish_cursor
+    jmp world_finish_cursor
 
 world_advance_stairs:
     call world_cursor_at_end
