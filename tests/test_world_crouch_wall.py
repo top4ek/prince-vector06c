@@ -300,6 +300,42 @@ def run(proc, port):
         wait_idle()
         assert read('world_life') == 3 and read('world_row') == 2
 
+        # --- Switching straight to the opposite held lane after a wall
+        # bump keeps collision-side lockout but reverses without an empty
+        # held-lane sample between the two arrow commands.
+        for room, x, row, hold, other, facing, away in (
+                (1, 180, 0, RIGHT, LEFT, RIGHT_DIR, -1),
+                (4, 140, 2, LEFT, RIGHT, LEFT_DIR, 1)):
+            boot()
+            stage(room, x, row, facing)
+            key(hold)
+            bump = None
+            for _ in range(100):
+                frames(1)
+                if read('world_kid_combat') == SOFT_BUMP:
+                    bump = x_position()
+                    break
+            assert bump is not None, (room, 'did not bump')
+            for _ in range(80):
+                frames(1)
+            assert read('world_kid_combat') == 0 and read('world_state') == 0
+            assert x_position() == bump, (bump, x_position())
+            frames(20)
+            assert x_position() == bump, 'held collision lane was not locked'
+            key(hold, False)
+            key(other)
+            for _ in range(100):
+                frames(1)
+                if (x_position() - bump) * away > 0:
+                    break
+            else:
+                raise AssertionError(
+                    f'wall lock blocked immediate reverse in room {room}: '
+                    f'x {bump} -> {x_position()} state {state()}')
+            key(other, False)
+            wait_idle()
+            assert read('world_life') == 3 and read('world_row') == row
+
         # --- Careful step into a wall also bumps.
         boot()
         stage(1, 185, 0, RIGHT_DIR)
