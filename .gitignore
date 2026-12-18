@@ -1,0 +1,13 @@
+/.codegraph/
+/.fidelity-worktrees/
+/apple2/
+__pycache__/
+/*.bin
+/*.bmp
+/*.fdd
+!/prince.fdd
+/*.log
+/*.lst
+/*.rom
+/profile.txt
+/fidelity-baseline/

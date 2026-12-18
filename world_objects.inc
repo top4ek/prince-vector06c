@@ -1,0 +1,1689 @@
+; Persistent objects and combat for Apple II LEVEL1. The room number indexes
+; state, not the current viewport: a turn through a doorway never resets it.
+world_ready = 1
+world_draw = 2
+world_attack = 3
+world_block = 4
+world_hurt = 5
+world_dead = 6
+world_step_forward = 7
+world_retreat = 8
+world_pickup = 9
+world_death_last_frame = 5
+world_crouch = 10
+world_drink = 11
+world_recover = 12
+world_strike_frame = 4
+world_reach = 29
+world_engage_distance = 86
+
+world_reset_combat:
+    xra a
+    sta world_sword
+    sta world_kid_combat
+    sta world_kid_frame
+    sta world_guard_action
+    sta world_guard_frame
+    sta world_guard_wait
+    sta world_sheathed
+    sta world_keys
+    mvi a,3
+    sta world_life
+    lxi h,world_guard_map
+    lxi d,world_guard_state
+    mvi b,24
+world_reset_guard:
+    mov a,m                 ; X, row, facing, hit points in the source map
+    stax d
+    inx h
+    inx h
+    inx h
+    inx d
+    mov a,m
+    stax d
+    inx h
+    inx d
+    dcr b
+    jnz world_reset_guard
+    ret
+
+world_enter_combat_room:
+    call world_room_index
+    mov e,a
+    add a
+    add a
+    mov c,a
+    mvi b,0
+    lxi h,world_guard_map
+    dad b
+    mov a,e
+    add a
+    mov e,a
+    mvi d,0
+    push h
+    lxi h,world_guard_state
+    dad d
+    shld world_guard_slot
+    pop h
+    inx h
+    mov a,m
+    sta world_guard_row
+    inx h
+    mov a,m
+    sta world_guard_dir
+    xra a
+    sta world_guard_action
+    sta world_guard_frame
+    sta world_guard_wait
+    sta world_sheathed
+    lda world_kid_combat
+    cpi world_dead
+    jz world_enter_draw_health
+    xra a
+    sta world_kid_combat
+world_enter_draw_health:
+    lhld world_guard_slot
+    inx h
+    mov a,m
+    ora a
+    jz world_enter_empty_room
+    mvi a,world_ready
+    sta world_guard_action
+    jmp world_draw_health
+world_enter_empty_room:
+    ; Dead guards remain on the floor; rooms without a guard have X=0.
+    dcx h
+    mov a,m
+    ora a
+    jz world_draw_health
+    mvi a,world_dead
+    sta world_guard_action
+    mvi a,5
+    sta world_guard_frame
+    jmp world_draw_health
+
+; Called during composition after clearing the previous strips. The guard
+; has its own actor record and physical position, sharing the Prince cache.
+world_compose_guard:
+    lda world_guard_action
+    ora a
+    rz
+    mov b,a
+    lda world_row
+    mov c,a
+    lda world_guard_row
+    sub c
+    jnz world_compose_other_row
+    xra a
+    jmp world_compose_guard_at_y
+world_compose_other_row:
+    cpi 255
+    rnz                    ; one story above can fall inside the current band
+    mvi a,-world_row_stride & 255
+world_compose_guard_at_y:
+    mov c,a
+    lda placement_dy
+    push psw
+    mov a,c
+    sta placement_dy
+    lda world_guard_frame
+    mov c,a
+    lda world_guard_dir
+    lxi h,world_guard_art
+    call world_actor_record
+    push h
+    lhld world_guard_slot
+    mov a,m
+    sui walk_anchor
+    mov c,a
+    pop h
+    call place_actor
+    pop psw
+    sta placement_dy
+    ret
+
+; HL points to the walking Prince record unless an interaction overrides it.
+world_prince_pose:
+    lda world_kid_combat
+    ora a
+    rz
+    mov b,a
+    cpi world_recover
+    jnz world_prince_pose_index
+    mvi b,world_crouch
+    xra a                   ; pose 109; the frame byte is a recovery counter
+    jmp world_prince_pose_facing
+world_prince_pose_index:
+    lda world_kid_frame
+world_prince_pose_facing:
+    mov c,a
+    lda walk_direction
+    lxi h,world_prince_art
+world_actor_record:
+    ; B=one-based action, C=frame, A=facing (1 left, 4 right).
+    dcr b
+    ani 4
+    rrc
+    add b
+    add b
+    add b
+    add b
+    mov e,a
+    mvi d,0
+    dad d
+    mov e,m
+    inx h
+    mov d,m
+    xchg
+    mov a,c
+    add a
+    add c                   ; three-byte [x, draw] WORLD actor records
+    mov e,a
+    mvi d,0
+    dad d
+    ret
+
+; A new crouch picks the sword up only at its actual tile. With a drawn
+; sword the same key sheathes it; it cannot re-engage until leaving range.
+world_combat_input:
+    lda world_kid_combat
+    cpi world_dead
+    jz world_lock_input
+    cpi world_ready
+    jz world_duel_input
+    ora a
+    jnz world_lock_input
+    lda walk_held
+    ani 8
+    rz
+    lda world_row
+    cpi world_sword_row
+    jnz world_crouch_input
+    call world_room_index
+    cpi world_sword_room - 1
+    jnz world_crouch_input
+    lda world_sword
+    ora a
+    jnz world_crouch_input
+    lda placement_dx
+    adi walk_anchor - world_sword_x + 14
+    cpi 29
+    jnc world_crouch_input
+    mvi a,1
+    sta world_sword
+    call world_draw_objects
+    mvi a,world_pickup
+    jmp world_start_kid_action
+world_crouch_input:
+    call world_find_flask
+    jnc world_empty_crouch
+    mov a,m
+    ora a
+    jnz world_empty_crouch
+    mvi m,1                  ; erase before the next sprite commit
+    mvi a,world_drink
+    jmp world_start_kid_action
+world_empty_crouch:
+    mvi a,world_crouch
+    jmp world_start_kid_action
+
+world_duel_input:
+    lda world_keys
+    ani 8
+    jnz world_sheathe
+    lda world_keys
+    ani 40h
+    mvi a,world_block
+    jnz world_start_kid_action
+    lda world_keys
+    ani 20h
+    mvi a,world_attack
+    jnz world_start_kid_action
+    lda world_keys
+    ani 5
+    jz world_lock_input
+    mov c,a
+    lda walk_direction
+    ana c
+    jz world_duel_retreat
+    call world_combat_distance
+    cpi 19
+    jc world_lock_input
+    mvi b,10
+    mvi a,world_step_forward
+    jmp world_check_prince_step
+world_duel_retreat:
+    mvi b,-9 & 255
+    mvi a,world_retreat
+world_check_prince_step:
+    push psw
+    lda walk_direction
+    call world_direct_step
+    lda placement_dx
+    adi walk_anchor
+    call walkable_step
+    pop b
+    jnc world_lock_input
+    mov a,b
+    jmp world_start_kid_action
+world_sheathe:
+    mvi a,1
+    sta world_sheathed
+    xra a
+    sta world_kid_combat
+    stc
+    ret
+world_start_kid_action:
+    sta world_kid_combat
+    xra a
+    sta world_kid_frame
+world_lock_input:
+    stc
+    ret
+
+; Tick at the pace of committed actor poses, not keyboard polls or FDD I/O.
+world_combat_tick:
+    call world_tick_kid
+    lda world_guard_action
+    ora a
+    jz world_disengage
+    cpi world_dead
+    jz world_guard_dead_tick
+    cpi world_ready
+    jnz world_tick_guard_action
+    lda world_life
+    ora a
+    rz
+    lda world_row
+    mov b,a
+    lda world_guard_row
+    cmp b
+    jnz world_disengage
+    call world_combat_distance
+    cpi world_engage_distance
+    jnc world_disengage
+    call world_face_prince
+    lda world_kid_combat
+    cpi world_ready
+    cz world_face_guard
+    lda world_sword
+    ora a
+    jz world_guard_ai
+    lda world_sheathed
+    ora a
+    jnz world_guard_ai
+    lda world_kid_combat
+    ora a
+    jnz world_guard_ai
+    lda world_state
+    ora a
+    jnz world_guard_ai     ; do not interrupt a jump, fall or running pose
+    call world_face_guard
+    call walk_idle_pose
+    shld cursor
+    mvi a,world_draw
+    sta world_kid_combat
+    xra a
+    sta world_kid_frame
+world_guard_ai:
+    lxi h,world_guard_wait
+    inr m
+    mov a,m
+    cpi 4
+    rc
+    mvi m,0
+    call world_combat_distance
+    cpi world_reach + 1
+    jc world_guard_attack_start
+    mvi b,10
+    lda world_guard_dir
+    call world_direct_step
+    lhld world_guard_slot
+    mov a,m
+    call walkable_step
+    rnc
+    mvi a,world_step_forward
+    jmp world_start_guard_action
+world_guard_attack_start:
+    mvi a,world_attack
+world_start_guard_action:
+    sta world_guard_action
+    xra a
+    sta world_guard_frame
+    ret
+world_disengage:
+    xra a
+    sta world_sheathed
+    lda world_kid_combat
+    cpi world_ready
+    rnz
+    xra a
+    sta world_kid_combat
+    ret
+
+world_tick_kid:
+    lda world_kid_combat
+    cpi world_draw
+    rc
+    cpi world_dead
+    jz world_tick_kid_dead
+    cpi world_crouch
+    jz world_tick_crouch
+    cpi world_recover
+    jz world_tick_recover
+    mov b,a
+    lxi h,world_kid_frame
+    inr m
+    mov a,m
+    cpi 7                    ; original drink effect follows the held sip
+    jnz world_tick_kid_strike
+    mov a,b
+    cpi world_drink
+    cz world_flask_heal
+    jmp world_end_kid_move
+world_tick_kid_strike:
+    cpi world_strike_frame
+    jnz world_end_kid_move
+    mov a,b
+    cpi world_attack
+    cz world_prince_strikes
+world_end_kid_move:
+    lda world_kid_combat
+    lxi h,world_action_lengths - 1
+    call world_index
+    lda world_kid_frame
+    cmp m
+    rc
+    lda world_kid_combat
+    cpi world_pickup
+    jz world_clear_kid_move
+    cpi world_drink
+    jz world_clear_kid_move
+    cpi world_hurt
+    jnz world_end_kid_step
+    lda world_sword
+    ora a
+    jz world_clear_kid_move
+    jmp world_end_kid_ready
+world_end_kid_step:
+    cpi world_step_forward
+    mvi b,10
+    jz world_commit_kid_step
+    cpi world_retreat
+    mvi b,-9 & 255
+    jnz world_end_kid_ready
+world_commit_kid_step:
+    lda walk_direction
+    call world_direct_step
+    mov a,d
+    call apply_walk_delta
+world_end_kid_ready:
+    mvi a,world_ready
+    jmp world_store_kid_move
+world_tick_recover:
+    lxi h,world_kid_frame
+    inr m
+    mov a,m
+    cpi 29                  ; SEQTABLE.S medland holds the crouched pose
+    rc
+    jmp world_clear_kid_move
+world_tick_crouch:
+    lda walk_held
+    ani 8
+    rnz
+world_clear_kid_move:
+    xra a
+world_store_kid_move:
+    sta world_kid_combat
+    xra a
+    sta world_kid_frame
+    ret
+
+world_guard_dead_tick:
+    call world_tick_guard_dead
+    jmp world_disengage
+
+world_tick_kid_dead:
+    lxi h,world_kid_frame
+    jmp world_tick_death
+world_tick_guard_dead:
+    lxi h,world_guard_frame
+world_tick_death:
+    mov a,m
+    cpi world_death_last_frame
+    rnc
+    inr m
+    ret
+
+world_flask_heal:
+    lda world_life
+    cpi 3
+    rnc
+    inr a
+    sta world_life
+    jmp world_draw_health
+
+; Draw flasks on the actor planes, behind pixels already occupied by an
+; actor. Remove a picked-up flask before the next actor commit, which also
+; restores any overlapping actor pixels.
+world_erase_flasks:
+    mvi a,1
+    jmp world_update_flasks
+world_draw_flasks:
+    xra a
+world_update_flasks:
+    sta world_flask_match + 1
+    call world_room_index
+    inr a
+    mov c,a
+    mvi b,0
+    lxi h,world_flask_tiles
+    lxi d,world_flask_state
+world_flask_sprite_next:
+    mov a,m
+    ora a
+    rz
+    cmp c
+    jnz world_flask_sprite_skip
+    ldax d
+world_flask_match:
+    cpi 0
+    jnz world_flask_sprite_skip
+    ora a
+    jz world_flask_sprite_paint
+    mvi a,2
+    stax d
+world_flask_sprite_paint:
+    push b
+    push h
+    push d
+    push psw
+    mov a,b
+    add a
+    mov e,a
+    mvi d,0
+    lxi h,world_flask_locations
+    dad d
+    mov e,m
+    inx h
+    mov d,m
+    lxi h,world_flask_pixels
+    mvi b,world_flask_height
+    pop psw
+    ora a
+    jnz world_flask_sprite_erase
+world_flask_sprite_draw:
+    push b
+    ldax d
+    mov c,a
+    mov a,d
+    xri 20h
+    mov d,a
+    ldax d
+    ora c
+    cma
+    mov c,a
+    inx h
+    ana m
+    mov b,a
+    ldax d
+    ora b
+    stax d
+    mov a,d
+    xri 20h
+    mov d,a
+    dcx h
+    mov a,m
+    ana c
+    mov b,a
+    ldax d
+    ora b
+    stax d
+    inx h
+    inx h
+    inr e
+    pop b
+    dcr b
+    jnz world_flask_sprite_draw
+    jmp world_flask_sprite_done
+world_flask_sprite_erase:
+    mov a,m
+    inx h
+    ora m
+    inx h
+    cma
+    mov c,a
+    ldax d
+    ana c
+    stax d
+    mov a,d
+    xri 20h
+    mov d,a
+    ldax d
+    ana c
+    stax d
+    mov a,d
+    xri 20h
+    mov d,a
+    inr e
+    dcr b
+    jnz world_flask_sprite_erase
+world_flask_sprite_done:
+    pop d
+    pop h
+    pop b
+world_flask_sprite_skip:
+    inx h
+    inx h
+    inx d
+    inr b
+    jmp world_flask_sprite_next
+
+world_tick_guard_action:
+    mov b,a
+    lxi h,world_guard_frame
+    inr m
+    mov a,m
+    cpi world_strike_frame
+    jnz world_end_guard_move
+    mov a,b
+    cpi world_attack
+    cz world_guard_strikes
+world_end_guard_move:
+    lda world_guard_action
+    lxi h,world_action_lengths - 1
+    call world_index
+    lda world_guard_frame
+    cmp m
+    rc
+    lda world_guard_action
+    cpi world_step_forward
+    jnz world_end_guard_ready
+    mvi b,10
+    lda world_guard_dir
+    call world_direct_step
+    lhld world_guard_slot
+    mov a,m
+    add d
+    mov m,a
+world_end_guard_ready:
+    mvi a,world_ready
+    jmp world_start_guard_action
+
+world_prince_strikes:
+    lda world_guard_action
+    ora a
+    rz
+    cpi world_dead
+    rz
+    call world_same_guard_row
+    rnz
+    call world_combat_distance
+    cpi world_reach + 1
+    rnc
+    lhld world_guard_slot
+    inx h
+    dcr m
+    jz world_kill_guard
+    call world_draw_health
+    mvi a,world_hurt
+    jmp world_start_guard_action
+world_kill_guard:
+    call world_draw_health
+    mvi a,world_dead
+    jmp world_start_guard_action
+world_guard_strikes:
+    call world_same_guard_row
+    rnz
+    call world_combat_distance
+    cpi world_reach + 1
+    rnc
+    lda world_life
+    ora a
+    rz
+    ; MISC.S STABCHAR: a target without a drawn sword is defenseless.
+    lda world_sword
+    ora a
+    jz world_kill_prince
+    lda world_kid_combat
+    ora a
+    jz world_kill_prince
+    cpi world_pickup
+    jnc world_kill_prince
+    cpi world_block
+    rz
+    lda world_keys
+    ani 40h
+    jz world_damage_prince
+    ; The sword was drawn when the strike landed.
+    mvi a,world_block
+    jmp world_start_kid_action
+
+; Called by combat and terrain hazards. HP is saturating, never wraps.
+world_damage_prince:
+    lxi h,world_life
+    mov a,m
+    ora a
+    rz
+    dcr m
+    jz world_kill_prince
+    call world_draw_health
+    lda world_state
+    cpi 4
+    mvi a,world_recover
+    jz world_start_kid_action
+    mvi a,world_hurt
+    jmp world_start_kid_action
+world_kill_prince:
+    xra a
+    sta world_life
+    call world_draw_health
+    lxi d,death_banner
+    call draw_banner
+    mvi a,world_dead
+    jmp world_start_kid_action
+
+world_same_guard_row:
+    lda world_row
+    mov b,a
+    lda world_guard_row
+    cmp b
+    ret
+
+world_face_prince:
+    call world_relative_x
+    mvi a,4
+    jc world_save_guard_facing
+    mvi a,1
+world_save_guard_facing:
+    sta world_guard_dir
+    ret
+world_face_guard:
+    call world_relative_x
+    mvi a,1
+    jc world_save_facing
+    mvi a,4
+world_save_facing:
+    sta walk_direction
+    ret
+world_combat_distance:
+    call world_relative_x
+    rnc
+    cma
+    inr a
+    ret
+world_relative_x:
+    lhld world_guard_slot
+    lda placement_dx
+    adi walk_anchor
+    sub m
+    ret
+world_direct_step:
+    mov d,b
+    cpi 1
+    rnz
+    xra a
+    sub b
+    mov d,a
+    ret
+
+world_draw_health:
+    lda world_life
+    lxi h,0c003h
+    call world_health_slots
+    lhld world_guard_slot
+    mov a,m
+    ora a
+    jz world_clear_guard_hud
+    inx h
+    mov a,m
+    lxi h,0df03h            ; plane-0 column 31, the right status corner
+world_health_slots:
+    mov c,a
+    mvi b,3
+world_health_slot:
+    mov a,h
+    ani 10h
+    lxi d,world_health_art
+    jz world_health_choose
+    lxi d,world_health_art + 28
+world_health_choose:
+    ; Each side has two 14-byte glyphs: +0 spent, +14 remaining. A slot
+    ; shows the remaining glyph while health is left, so full health draws
+    ; three equal markers instead of skipping past the pair.
+    mov a,c
+    ora a
+    jz world_health_row
+    mov a,e
+    adi 14
+    mov e,a
+    jnc world_health_row
+    inr d
+world_health_row:
+    ldax d
+    mov m,a
+    inx d
+    mov a,h
+    ori 20h
+    mov h,a
+    ldax d
+    mov m,a
+    inx d
+    mov a,h
+    ani 0dfh
+    mov h,a
+    inr l
+    mov a,l
+    cpi 0ah
+    jnz world_health_row
+    mvi l,03h
+    mov a,h
+    ani 10h
+    jnz world_health_right
+    inr h
+    jmp world_health_next
+world_health_right:
+    dcr h
+world_health_next:
+    ; One remaining unit is spent by each filled slot, left to right.
+    mov a,c
+    ora a
+    jz world_health_counted
+    dcr c
+world_health_counted:
+    dcr b
+    jnz world_health_slot
+    ret
+
+world_clear_guard_hud:
+    lxi h,0dd03h            ; the three guard columns, x=232..255
+    mvi c,3
+world_clear_hud_column:
+    mvi b,7
+world_clear_hud_row:
+    xra a
+    mov m,a
+    mov a,h
+    xri 20h
+    mov h,a
+    xra a
+    mov m,a
+    mov a,h
+    xri 20h
+    mov h,a
+    inr l
+    dcr b
+    jnz world_clear_hud_row
+    mvi l,3
+    inr h
+    dcr c
+    jnz world_clear_hud_column
+    ret
+
+; Remaining minutes as two 3x5 digits at x=120..127, rows 4..8. Both
+; actor planes carry the same bits, matching the health markers.
+world_draw_time:
+    xra a
+    out 10h
+    sta world_time_dirty
+    lda world_min
+    mvi c,0
+world_time_divide:
+    cpi 10
+    jc world_time_digits_ready
+    sui 10
+    inr c
+    jmp world_time_divide
+world_time_digits_ready:
+    mov b,a                 ; B = units
+    mov a,c
+    add a
+    add a
+    add c                   ; A = tens*5
+    sta world_time_off_t
+    mov a,b
+    add a
+    add a
+    add b                   ; A = units*5
+    sta world_time_off_u
+    mvi d,0                 ; table offsets stay below 256
+    mvi b,0                 ; B = row
+world_time_row:
+    mov a,b
+    mov c,a
+    lda world_time_off_t
+    add c
+    mov e,a
+    lxi h,world_time_glyphs
+    dad d
+    mov a,m
+    add a
+    add a
+    add a
+    add a
+    add a
+    sta world_time_byte
+    mov a,b
+    mov c,a
+    lda world_time_off_u
+    add c
+    mov e,a
+    lxi h,world_time_glyphs
+    dad d
+    mov a,m
+    mov c,a
+    lda world_time_byte
+    ora c
+    mov c,a
+    lxi h,0cf04h
+    mov a,b
+    add l
+    mov l,a
+    mvi a,0
+    adc h
+    mov h,a
+    mov a,c
+    mov m,a                 ; plane C000: one glyph byte per row
+    mov a,h
+    xri 20h
+    mov h,a
+    mov a,c                 ; A was the new H; reload the glyph
+    mov m,a                 ; plane E000 carries the same bits
+    mov a,h
+    xri 20h
+    mov h,a
+    inr b
+    mov a,b
+    cpi 5
+    jnz world_time_row
+    ret
+
+; Five rows per digit, bottom first (VRAM low addresses are the bottom
+; scanlines); low three bits are the 3-pixel glyph.
+world_time_glyphs:
+    .db 7,5,5,5,7           ; 0
+    .db 7,2,2,6,2           ; 1
+    .db 7,4,7,1,7           ; 2
+    .db 7,1,7,1,7           ; 3
+    .db 1,1,7,5,5           ; 4
+    .db 7,1,7,4,7           ; 5
+    .db 7,5,7,4,7           ; 6
+    .db 1,1,1,1,7           ; 7
+    .db 7,5,7,5,7           ; 8
+    .db 7,1,7,5,7           ; 9
+
+world_health_art: .incbin "health.bin"
+world_action_lengths: .db 1,6,8,2,5,6,3,2,14,1,9
+world_prince_art:
+    .dw world_prince_ready_left,world_prince_ready_right
+    .dw world_prince_draw_left,world_prince_draw_right
+    .dw world_prince_attack_left,world_prince_attack_right
+    .dw world_prince_block_left,world_prince_block_right
+    .dw world_prince_hurt_left,world_prince_hurt_right
+    .dw world_prince_dead_left,world_prince_dead_right
+    .dw world_prince_advance_left,world_prince_advance_right
+    .dw world_prince_retreat_left,world_prince_retreat_right
+    .dw world_prince_pickup_left,world_prince_pickup_right
+    .dw world_prince_crouch_left,world_prince_crouch_right
+    .dw world_prince_drink_left,world_prince_drink_right
+world_guard_art:
+    .dw world_guard_ready_left,world_guard_ready_right
+    .dw 0,0
+    .dw world_guard_attack_left,world_guard_attack_right
+    .dw 0,0
+    .dw world_guard_hurt_left,world_guard_hurt_right
+    .dw world_guard_dead_left,world_guard_dead_right
+    .dw world_guard_advance_left,world_guard_advance_right
+; Transient object storage is initialized by world_reset and excluded from
+; the disk executable. It ends immediately below the foreground buffer.
+world_guard_state = world_mask - world_object_bytes
+world_gate_state = world_guard_state + 48
+world_gate_hold = world_gate_state + world_gate_count * 2
+world_loose_state = world_gate_hold + world_gate_count
+world_plate_state = world_loose_state + world_loose_count
+world_plate_hold = world_plate_state + world_plate_count
+world_flask_state = world_plate_hold + world_plate_count
+world_spike_state = world_flask_state + world_flask_count
+world_spike_timer = world_spike_state + world_spike_count
+world_patch_shown = world_spike_timer + world_spike_count
+world_guard_slot: .dw world_guard_state
+world_guard_row: .db 0
+world_guard_dir: .db 0
+world_guard_action: .db 0
+world_guard_frame: .db 0
+world_guard_wait: .db 0
+world_sword: .db 0
+world_life: .db 3
+world_kid_combat: .db 0
+world_kid_frame: .db 0
+world_sheathed: .db 0
+world_keys: .db 0
+; SPECIALK.S: min=725 game frames per "minute", t=60 minutes. 725 = 25*29,
+; so two byte counters replace a 16-bit frame timestamp.
+world_min: .db 0
+world_time_sub: .db 0
+world_time_major: .db 0
+world_time_dirty: .db 0
+world_time_byte: .db 0
+world_time_off_t: .db 0
+world_time_off_u: .db 0
+
+; A gate is addressed by index even when its plate is in a different room.
+; Index zero in the trigger table denotes the level exit.
+world_reset:
+    call world_reset_combat
+    xra a
+    sta world_exit_open
+    sta world_last_hazard_room
+    mvi a,60
+    sta world_min
+    mvi a,25
+    sta world_time_sub
+    mvi a,29
+    sta world_time_major
+    mvi a,1
+    sta world_time_dirty
+    xra a
+    lxi h,world_loose_state
+    mvi b,world_loose_count + world_plate_count * 2 + world_flask_count
+world_reset_loose:
+    mov m,a
+    inx h
+    dcr b
+    jnz world_reset_loose
+    lxi h,world_spike_initial
+    lxi d,world_spike_state
+    mvi b,world_spike_count
+world_reset_spike_state:
+    mov a,m
+    add a                   ; initial 1 (extended) -> state 2 (raised)
+    stax d
+    inx h
+    inx d
+    dcr b
+    jnz world_reset_spike_state
+    lxi h,world_spike_timer
+    lxi d,world_spike_state
+    mvi b,world_spike_count
+world_reset_spike_timer:
+    ldax d
+    ora a
+    mvi a,0
+    jz world_reset_spike_zero
+    mvi a,15
+world_reset_spike_zero:
+    mov m,a
+    inx d
+    inx h
+    dcr b
+    jnz world_reset_spike_timer
+    lxi h,world_gate_hold
+    mvi b,world_gate_count
+    xra a
+world_reset_hold:
+    mov m,a
+    inx h
+    dcr b
+    jnz world_reset_hold
+    lxi h,world_gate_initial
+    lxi d,world_gate_state
+    mvi b,world_gate_count
+world_reset_gate:
+    mov a,m
+    stax d
+    inx h
+    inx d
+    xra a
+    stax d
+    inx d
+    dcr b
+    jnz world_reset_gate
+    ; Gates in world_gate_slam start open and are lowered as soon as the
+    ; room carrying them (or the room on its right, which carries the seam
+    ; patch of the same gate) is drawn. This shows the original slam.
+    lxi h,world_gate_slam
+world_reset_slam:
+    mov a,m
+    ora a
+    jz world_reset_done
+    inx h
+    push h
+    dcr a
+    mov c,a
+    add a
+    lxi h,world_gate_state
+    call world_index
+    mvi m,15
+    inx h
+    mvi m,0
+    mov a,c
+    lxi h,world_gate_hold
+    call world_index
+    mvi m,1
+    pop h
+    jmp world_reset_slam
+world_reset_done:
+    ret
+
+world_room_drawn:
+    call world_enter_combat_room
+    call world_release_slam
+    call world_invalidate_patches
+    call world_draw_objects
+    jmp world_draw_time
+
+; Clear the slam hold for gates whose room, or the room on its right
+; (which paints the seam patch of that gate), is now on screen.
+world_release_slam:
+    call world_room_index
+    inr a
+    sta world_slam_room
+    lhld walk_room
+    lxi d,world_rec_left
+    dad d
+    mov e,m
+    inx h
+    mov d,m
+    mov a,d
+    ora e
+    jz world_slam_no_left
+    xchg
+    lxi d,world_rec_number
+    dad d
+    mov a,m
+    jmp world_slam_have_left
+world_slam_no_left:
+    xra a
+world_slam_have_left:
+    sta world_slam_left
+    lxi h,world_gate_tiles
+    lxi d,world_gate_hold
+    mvi b,world_gate_count
+world_slam_loop:
+    mov a,m
+    ora a
+    rz
+    mov c,a
+    lda world_slam_room
+    cmp c
+    jz world_slam_clear
+    lda world_slam_left
+    cmp c
+    jnz world_slam_next
+world_slam_clear:
+    xra a
+    stax d
+world_slam_next:
+    inx h
+    inx h
+    inx d
+    dcr b
+    jnz world_slam_loop
+    ret
+
+world_slam_room: .db 0
+world_slam_left: .db 0
+
+; One call per game pose, not per retrace: KEEPTIME's unit is the 11 fps
+; game frame. The clock stops while the Prince is dead, as in the original.
+world_time_tick:
+    lda world_life
+    ora a
+    rz
+    lda world_min
+    ora a
+    jz world_time_expired
+    lda world_time_sub
+    dcr a
+    sta world_time_sub
+    ora a
+    jnz world_time_tick_done
+    mvi a,25
+    sta world_time_sub
+    lda world_time_major
+    dcr a
+    sta world_time_major
+    ora a
+    jnz world_time_tick_done
+    mvi a,29
+    sta world_time_major
+    lda world_min
+    dcr a
+    sta world_min
+    mvi a,1
+    sta world_time_dirty
+    lda world_min
+    ora a
+    jnz world_time_tick_done
+world_time_expired:
+    ; TOPCTRL.S: with no minutes left the attempt is over (YouLose). Reuse
+    ; the existing loss path: it stops the clock, locks input, redraws the
+    ; spent health markers and puts up CTRL+DOWN TO RESTART. The global
+    ; Ctrl+Down hook reloads the level from any state. The HUD is marked
+    ; dirty so the last minute reads 00 in the same pose as the loss.
+    mvi a,1
+    sta world_time_dirty
+    jmp world_kill_prince
+world_time_tick_done:
+    ret
+
+world_tick:
+    lda world_edge
+    sta world_keys
+    call world_time_tick
+    call world_decay_gates
+    call world_tick_spikes
+    call world_clear_plates
+    call world_sample_plates
+    call world_combat_tick
+    lda world_time_dirty
+    ora a
+    cnz world_draw_time
+    jmp world_decay_loose
+
+world_input:
+    xra a
+    sta world_suppress
+    lda world_kid_combat
+    ora a
+    jnz world_input_combat
+    lda world_state
+    ora a
+    rnz                    ; cannot crouch while moving/in the air
+world_input_combat:
+    call world_combat_input
+    jnc world_input_continue
+    mvi a,1
+    sta world_suppress
+world_input_continue:
+    ora a
+    ret
+
+world_room_index:
+    lhld walk_room
+    lxi d,18
+    dad d
+    mov a,m
+    dcr a
+    ret
+
+world_index:
+    mov e,a
+    mvi d,0
+    dad d
+    ret
+
+; A = X, B = story. Return A = room tile index.
+world_tile_at:
+    sui TILE_ORIGIN
+    mvi c,0
+world_tile_column:
+    sui TILE_WIDTH
+    jc world_tile_row
+    inr c
+    jmp world_tile_column
+world_tile_row:
+    mov a,b
+    add a
+    add a
+    add b
+    add a
+    add c
+    ret
+
+; Rebuild visual contact from the same tile samples that drive the links.
+; MOVER.S PUSHPP keeps a pressed plate down for pptimer poses and every
+; fresh contact restarts that count. The hold also covers a plate pressed
+; by a grabbed lip: that press happens after this tick has already drawn,
+; so without it the next clear would erase the press before it is visible.
+world_clear_plates:
+    lxi h,world_plate_state
+    lxi d,world_plate_hold
+    mvi b,world_plate_count
+world_plate_clear:
+    ldax d
+    ora a
+    jz world_plate_clear_drop
+    dcr a
+    stax d
+    mvi a,1
+    jmp world_plate_clear_store
+world_plate_clear_drop:
+    xra a
+world_plate_clear_store:
+    mov m,a
+    inx h
+    inx d
+    dcr b
+    jnz world_plate_clear
+    ret
+world_mark_plate:
+    push psw
+    call world_room_index
+    inr a
+    mov b,a
+    pop psw
+    mov c,a
+    lxi h,world_plate_tiles
+    lxi d,world_plate_state
+world_mark_loop:
+    mov a,m
+    ora a
+    rz
+    inx h
+    cmp b
+    jnz world_mark_next
+    mov a,m
+    cmp c
+    jz world_mark_hit
+world_mark_next:
+    inx h
+    inx d
+    jmp world_mark_loop
+world_mark_hit:
+    mvi a,1
+    stax d
+    ; D points into world_plate_state; the parallel hold entry follows it.
+    mov a,e
+    adi world_plate_count
+    mov e,a
+    jnc world_mark_hold
+    inr d
+world_mark_hold:
+    ; MOVER.S pptimer is five poses, but a grabbed lip is first drawn only
+    ; when the hanging pose commits (~30 hardware frames). Keep the press
+    ; visible through that commit instead of popping up before it appears.
+    mvi a,15
+    stax d
+    ret
+
+world_sample_plates:
+    lda world_state
+    cpi 3
+    jc world_kid_plate
+    cpi 7
+    jc world_guard_plate
+world_kid_plate:
+    lda world_life
+    ora a
+    jz world_guard_plate
+    call world_kid_tile
+    jc world_guard_plate
+    call world_press_tile
+world_guard_plate:
+    lda world_guard_action
+    ora a
+    rz
+    cpi world_dead
+    rz
+    lda world_guard_row
+    mov b,a
+    lhld world_guard_slot
+    mov a,m
+    call world_tile_at
+    jmp world_press_tile
+
+; Records: room (1..24), tile, gate index (0 for exit), operation (+1/-1).
+world_press_tile:
+    push psw
+    call world_mark_plate
+    pop psw
+    push psw
+    call world_room_index
+    inr a
+    mov b,a
+    pop psw
+    mov c,a
+    lxi h,world_button_links
+world_button_link:
+    mov a,m
+    ora a
+    rz
+    cmp b
+    jnz world_next_button
+    inx h
+    mov a,m
+    dcx h
+    cmp c
+    jnz world_next_button
+    push h
+    push b
+    inx h
+    inx h
+    mov a,m
+    inx h
+    mov b,m
+    call world_activate_gate
+    pop b
+    pop h
+world_next_button:
+    lxi d,4
+    dad d
+    jmp world_button_link
+
+world_activate_gate:
+    ora a
+    jz world_activate_exit
+    dcr a
+    add a
+    lxi h,world_gate_state
+    call world_index
+    inx h
+    mov a,b
+    ora a
+    jm world_close_gate
+    mvi m,50               ; MOVER.S: gatetimer - gmaxval
+    ret
+world_close_gate:
+    mvi m,0                ; stop the raise timer; the lift decays to 0
+    ret
+world_activate_exit:
+    mvi a,1
+    sta world_exit_open
+    ; Force the exit frame to be restreamed from the now-open state.
+    jmp world_invalidate_patches
+
+world_decay_gates:
+    lxi h,world_gate_state
+    lxi d,world_gate_hold
+    mvi b,world_gate_count
+world_gate_tick:
+    ldax d
+    ora a
+    jnz world_gate_skip_pair
+    mov c,m
+    inx h
+    mov a,m
+    ora a
+    jz world_gate_lower
+    dcr m
+    mov a,c
+    cpi 15
+    jnc world_gate_tick_next
+    adi 3
+    cpi 16
+    jc world_gate_keep_lift
+    mvi a,15
+    jmp world_gate_keep_lift
+world_gate_lower:
+    mov a,c
+    ora a
+    jz world_gate_tick_next
+    dcr a
+world_gate_keep_lift:
+    dcx h
+    mov m,a
+    inx h
+world_gate_tick_next:
+    inx d
+    inx h
+    dcr b
+    jnz world_gate_tick
+    ret
+world_gate_skip_pair:
+    inx h
+    jmp world_gate_tick_next
+
+; Match the specific gate tile in this room and check its clearance.
+world_gate_passable:
+    push b
+    push d
+    push psw
+    call world_room_index
+    inr a
+    mov b,a
+    pop psw
+    mov c,a
+    lxi d,world_gate_state
+    lxi h,world_gate_tiles
+world_gate_lookup:
+    mov a,m
+    ora a
+    jz world_gate_result
+    inx h
+    cmp b
+    jnz world_gate_next
+    mov a,m
+    cmp c
+    jz world_gate_clearance
+world_gate_next:
+    inx h
+    inx d
+    inx d
+    jmp world_gate_lookup
+world_gate_clearance:
+    ldax d
+    cpi 12
+    cmc
+world_gate_result:
+    pop d
+    pop b
+    ret
+
+; A is the tile newly occupied following a step or landing. Latch loose
+; floor contact; a careful step onto spikes is safe, but a landing is not.
+world_hazard_fall:
+    push psw
+    call world_room_index
+    inr a
+    mov b,a
+    pop psw
+    mov c,a
+    lda world_last_hazard_room
+    cmp b
+    jnz world_hazard_new
+    lda world_last_hazard_tile
+    cmp c
+    jnz world_hazard_new
+    ; A landing is a new spike impact even if X did not change.
+    lda world_state
+    cpi 3
+    jz world_hazard_new
+    cpi 4
+    rnz
+world_hazard_new:
+    mov a,b
+    sta world_last_hazard_room
+    mov a,c
+    sta world_last_hazard_tile
+    lhld walk_room
+    mov e,m
+    inx h
+    mov h,m
+    mov l,e
+    mov a,c
+    call world_index
+    call read_terrain_id
+    cpi 11
+    jz world_trigger_loose
+    cpi 2
+    rnz
+    lda world_state
+    cpi 3                   ; jumping
+    jz world_check_active_spikes
+    cpi 4                   ; falling
+    jz world_check_active_spikes
+    lda walk_held
+    ani 20h
+    rnz
+world_check_active_spikes:
+    lda world_last_hazard_tile
+    mov c,a
+    lxi h,world_spike_tiles
+    lxi d,world_spike_state
+    call world_object_lookup
+    rnc
+    mov a,m
+    dcr a
+    cpi 2                   ; only extending (1) or raised (2)
+    rnc
+    mvi m,2                 ; leave the spikes raised under the body
+    lxi d,world_spike_timer - world_spike_state
+    dad d
+    mvi m,0
+    jmp world_kill_prince
+
+world_exit_open: .db 0
+world_last_hazard_room: .db 0
+world_last_hazard_tile: .db 0
+
+; Spikes spring when the Prince passes over them (same shelf, or one shelf
+; above them at any height) and retract after a short timer.
+; States: 0 retracted, 1 extending, 2 raised, 3 retracting.
+world_spike_room: .db 0
+world_spike_block: .db 0
+
+world_tick_spikes:
+    lxi h,world_spike_timer
+    lxi d,world_spike_state
+    mvi b,world_spike_count
+world_spike_decay:
+    mov a,m
+    ora a
+    jz world_spike_decay_next
+    dcr m
+    jnz world_spike_decay_next
+    ldax d
+    cpi 1
+    jz world_spike_raise
+    cpi 2
+    jz world_spike_lower
+    xra a                     ; retracting stop -> retracted
+    stax d
+    jmp world_spike_decay_next
+world_spike_raise:
+    mvi a,2                   ; partial -> fully raised
+    stax d
+    mvi m,15
+    jmp world_spike_decay_next
+world_spike_lower:
+    mvi a,3                   ; raised -> retracting
+    stax d
+    mvi m,1
+world_spike_decay_next:
+    inx h
+    inx d
+    dcr b
+    jnz world_spike_decay
+    lda world_life
+    ora a
+    rz
+    call world_room_index
+    inr a
+    sta world_spike_room
+    ; A shaft has no supporting tile, but still has a column whose
+    ; spikes must extend before the falling Prince reaches them.
+    lda placement_dx
+    adi walk_anchor
+    call world_cell_index
+    rc
+    sta world_spike_block
+    lxi h,world_spike_tiles
+    mvi e,0
+    mvi b,world_spike_count
+world_spike_scan:
+    mov a,m
+    ora a
+    rz
+    mov c,a
+    lda world_spike_room
+    cmp c
+    jnz world_spike_scan_next
+    inx h
+    mov a,m
+    dcx h
+    mov c,a
+    lda world_spike_block
+    cmp c
+    jz world_spike_spring
+    adi 10
+    cmp c
+    jz world_spike_spring
+world_spike_scan_next:
+    inx h
+    inx h
+    inr e
+    dcr b
+    jnz world_spike_scan
+    ret
+world_spike_spring:
+    mov c,e
+    mov a,c
+    lxi h,world_spike_state
+    call world_index
+    mov a,m
+    cpi 2
+    jz world_spike_arm
+    mvi a,1                   ; retracted or retracting -> extending
+    mov m,a
+    mov a,c
+    lxi h,world_spike_timer
+    call world_index
+    mvi m,1
+    ret
+world_spike_arm:
+    mov a,c
+    lxi h,world_spike_timer
+    call world_index
+    mvi m,15
+    ret
+
+world_loose_slot:
+    push psw
+    call world_room_index
+    inr a
+    mov b,a
+    pop psw
+    mov c,a
+    lxi h,world_loose_tiles
+    lxi d,world_loose_state
+    jmp world_object_lookup
+
+world_find_flask:
+    lda placement_dx
+    adi walk_anchor
+    call world_find_flask_at
+    rc
+    ; The bottle sits at the right lip of its tile; kneeling just beyond
+    ; that lip can reach it without standing back on its logical block.
+    lda placement_dx
+    adi walk_anchor
+    cpi TILE_ORIGIN + 8
+    cmc
+    rnc
+    sui 8
+world_find_flask_at:
+    mov d,a
+    lda world_row
+    mov b,a
+    mov a,d
+    call world_tile_at
+    push psw
+    call world_room_index
+    inr a
+    mov b,a
+    pop psw
+    mov c,a
+    lxi h,world_flask_tiles
+    lxi d,world_flask_state
+world_object_lookup:
+    mov a,m
+    ora a
+    rz
+    inx h
+    cmp b
+    jnz world_object_next
+    mov a,m
+    cmp c
+    jz world_object_found
+world_object_next:
+    inx h
+    inx d
+    jmp world_object_lookup
+world_object_found:
+    xchg
+    stc
+    ret
+
+    .include "world_patches.inc"
+    .include "world_room_io.inc"
