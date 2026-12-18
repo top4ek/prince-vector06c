@@ -402,40 +402,72 @@ def _room_tiles(room, foreground):
 
 
 def room_support_spans(room, row):
-    """Return visible walkable top intervals (screen X, inclusive)."""
+    """Return visible platform intervals (screen X, inclusive).
+
+    Original CTRLSUBS.S CMPSPACE gives every kind from 1 to 25 except
+    pillartop, panelwof and block a floor.  Posts and rubble are floor
+    pieces whose blue top can be hidden by foreground art.  A visible
+    floor fragment starts a contiguous floor run through those occluded
+    cells; a trailing post/rubble carries the platform to the end of its
+    tile.  A leading pillar with no visible top of its own remains air.
+    """
     pixels = _room_raster(room)
     y = LANDING_Y + row * ROW_HEIGHT
+    kinds = [room.kind(row * 10 + col) for col in range(10)]
 
-    def supported(kind):
-        # Posts and rubble are scenery, not a walkable top surface.
-        return 1 <= kind < 26 and kind not in (3, 9, 12, 14, 20)
+    def floor_kind(kind):
+        return 1 <= kind < 26 and kind not in (9, 12, 20)
 
-    def floor_piece(kind):
-        return supported(kind)
+    occluders = (3, 14)
+    runs = []
+    start = None
+    for col, kind in enumerate(kinds):
+        if floor_kind(kind):
+            if start is None:
+                start = col
+        elif start is not None:
+            runs.append((start, col - 1))
+            start = None
+    if start is not None:
+        runs.append((start, 9))
 
-    xs = []
-    for x in range(ROOM_X, ROOM_X + 10 * TILE_WIDTH):
-        col = (x - ROOM_X) // TILE_WIDTH
-        offset = (x - ROOM_X) % TILE_WIDTH
-        kind = room.kind(row * 10 + col)
-        if kind == 4:
-            # A gate is a movable barrier over a floor tile: its floor
-            # stays regardless of the painted bar position.
-            xs.append(x)
-            continue
-        if pixels[y * SCREEN_SIZE + x] != 3:
-            continue
-        spill = (col and floor_piece(room.kind(row * 10 + col - 1))
-                 and offset <= 10)
-        if supported(kind) or spill:
-            xs.append(x)
     spans = []
-    for x in xs:
-        if not spans or x > spans[-1][1] + 2:
-            spans.append([x, x])
+    for first, last in runs:
+        left_x = ROOM_X + TILE_WIDTH * first
+        right_x = ROOM_X + TILE_WIDTH * (last + 1) - 1
+        supported = []
+        for x in range(left_x, right_x + 1):
+            col = (x - ROOM_X) // TILE_WIDTH
+            kind = kinds[col]
+            if kind == 4:       # a gate is a barrier over a full floor cell
+                supported.append(x)
+            elif pixels[y * SCREEN_SIZE + x] == 3:
+                supported.append(x)
+        pieces = []
+        for x in supported:
+            if not pieces or x > pieces[-1][1] + 2:
+                pieces.append([x, x])
+            else:
+                pieces[-1][1] = x
+        visible = [(a, b) for a, b in pieces if b - a + 1 >= 5]
+        if not visible:
+            continue
+        left = visible[0][0]
+        right = visible[-1][1]
+        if kinds[last] in occluders:
+            # The floor continues behind the foreground post/rubble to
+            # the end of its cell.
+            right = right_x
         else:
-            spans[-1][1] = x
-    return tuple((left, right) for left, right in spans if right - left + 1 >= 5)
+            # A painted perspective lip may extend into the next cell.
+            limit = min(ROOM_X + 10 * TILE_WIDTH - 1, right_x + 11)
+            x = right + 1
+            while x <= limit and pixels[y * SCREEN_SIZE + x] == 3:
+                right = x
+                x += 1
+        if right - left + 1 >= 5:
+            spans.append((left, right))
+    return tuple(spans)
 
 
 def _room_raster(room, foreground=False):
