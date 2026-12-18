@@ -305,6 +305,8 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             ('vertical', 'highjump\n', 'superhijump\n'),
             ('vertical_ceiling', 'jumpup\n', 'highjump\n'),
         ):
+            if world and action == 'vertical_ceiling':
+                continue
             for name, direction in (('left', left), ('right', right)):
                 walk_actions[f'{action}_{name}'] = len(kid), 0, 0
                 # The standing turn aboutfaces before its first pose; every
@@ -344,6 +346,13 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                     walk_actions[f'{action}_{name}'] = (
                         walk_actions[f'{action}_{name}'][0], scaled[0 if world else -1][1], 0)
                 walk_actions[f'{action}_{name}_end'] = len(kid), 0, 0
+        if world:
+            for name, direction in (('left', left), ('right', right)):
+                test_frames = [(frame, walk_scale(x)) for frame, x, _ in
+                               phases(seq, 'testfoot\n', 'stepback\n', 0, -direction, timeline=True)]
+                walk_actions[f'testfoot_{name}'] = len(kid), 0, 0
+                kid.extend((frame, 159 + x, direction) for frame, x in test_frames[:-1])
+                walk_actions[f'testfoot_{name}_end'] = len(kid), 0, 0
         # Original staircase faces left while moving up and to screen right.
         walk_actions['exit_stairs'] = len(kid), 0, 0
         stairs = phases(seq, 'climbstairs\n', ' db nextlevel\n', 0, -1, timeline=True)

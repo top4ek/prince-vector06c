@@ -27,6 +27,8 @@ world_edge:       .db 0
 world_pose_base:  .db 0
 world_wall_lock:  .db 0
 world_wall_hit:   .db 0
+world_foot_tested: .db 0
+world_careful_dx: .db 0
 world_jump_run:   .db 0          ; 1 while the current jump is a running jump
 world_ledge_room: .dw 0
 world_ledge_origin: .db 0
@@ -80,6 +82,7 @@ world_motion_reset:
     sta world_pose_base
     sta world_wall_lock
     sta world_wall_hit
+    sta world_foot_tested
     sta walk_jump
     sta walk_air
     sta world_fall_depth
@@ -309,62 +312,75 @@ world_default_unlock:
     xra a
     sta world_wall_lock
 world_default_unlocked:
-    lda walk_held
-    ani 5
-    mov b,a
-    ; A started step keeps its facing; a reversal is acted on once it ends.
+    ; A started step keeps its own animation and facing.
     lda world_state
     cpi 1
     jz world_step_dir
-    mov a,b
-    ora a
-    jnz world_use_held_direction
-    ; A retrace can see a whole Shift+arrow tap between two poses.
+    ; Held lane continues a run; a fresh lane works even if released
+    ; between poses.
     lda walk_held
-    mov c,a
-    lda world_edge
-    ora c
-    ani 20h
-    rz
+    ani 5
+    mov b,a
+    ora a
+    jnz world_have_lane
     lda world_edge
     ani 5
     mov b,a
-world_use_held_direction:
-    mov a,b
     ora a
-    rz
+    jz world_idle_stop
+world_have_lane:
+    mov a,b
     call world_desired_side
     mvi a,7
     rnz
-    ; A quick Shift tap keeps its careful-step intent for one step.
+    ; Shift requests a careful step; a quick tap must survive retrace.
     lda walk_held
     ani 20h
-    mvi a,1
-    rnz
+    mov c,a
     lda world_edge
     ani 20h
+    ora c
+    jz world_start_running
+    ; While running Shift does not abort motion. At rest a held
+    ; Shift+lane after an earlier step must wait for a fresh command.
+    lda world_state
+    cpi 2
+    jz world_careful_start
+    lda world_edge
+    ani 25h
+    jz world_idle_stop
+world_careful_start:
     mvi a,1
-    rnz
+    ret
+world_idle_stop:
+    xra a
+    ret
+world_start_running:
     mvi a,2
     ret
 world_step_dir:
     lda walk_direction
     mov c,a
     lda walk_held
+    mov b,a
     ana c
-    jz world_step_dir_stop
-    lda walk_held
+    jz world_idle_stop
+    mov a,b
     ani 20h
-    mvi a,1
-    rnz
+    jz world_start_running
+    ; While the foot is still untested, a held cautious approach keeps
+    ; stepping. After the edge probe has run, wait for a fresh command.
+    lda world_foot_tested
+    ora a
+    jz world_careful_start
     lda world_edge
+    mov b,a
     ani 20h
+    jnz world_careful_start
+    mov a,b
+    ana c
+    jz world_idle_stop
     mvi a,1
-    rnz
-    mvi a,2
-    ret
-world_step_dir_stop:
-    xra a
     ret
 
 ; GENCTRL clears input while jumping or falling. Acting on a lane key here
@@ -390,22 +406,40 @@ world_want_facing:
 ; ---------------------------------------------------------------------------
 ; Public starters
 
-world_begin_idle:
-    xra a
-    sta world_state
-    sta walk_jump
-    sta walk_air
-    call world_idle_pose
-    shld cursor
-    ret
-
 world_begin_walk:
+    xra a
+    sta world_careful_dx
     call world_careful_stride
-    jc world_begin_walk_go
+    jc world_careful_move
+    lda world_foot_tested
+    ora a
+    jnz world_careful_off
+    ; Open passage with no floor ahead is a bare edge; keep the F05
+    ; rubble/masonry reaction when the passage itself is blocked.
     call world_ahead_barrier
-    jnc world_begin_idle
-    jmp world_wall_ground
-world_begin_walk_go:
+    jc world_wall_ground
+world_careful_test:
+    mvi a,1
+    sta world_foot_tested
+    call world_dir_left
+    lxi h,testfoot_left
+    lxi d,testfoot_left_end
+    jz world_walk_start
+    lxi h,testfoot_right
+    lxi d,testfoot_right_end
+    jmp world_walk_start
+world_careful_off:
+    call world_dir_left
+    mvi a,walk_left_dx
+    jz world_careful_off_have
+    mvi a,walk_right_dx
+world_careful_off_have:
+    sta world_careful_dx
+    jmp world_step_action
+world_careful_move:
+    mov a,d
+    sta world_careful_dx
+world_step_action:
     call world_dir_left
     lxi h,walk_left
     lxi d,walk_right
@@ -686,26 +720,23 @@ world_advance_walk:
     jmp world_next_pose
 
 world_walk_finish:
-    call world_careful_stride
-    jc world_walk_stepping
-    call world_ahead_barrier
-    jc world_wall_ground
-    jmp world_hold_idle
-world_walk_stepping:
+    lda world_careful_dx
+    ora a
+    jz world_walk_after_move
+    mov d,a
     call world_step_dx
     jnc world_wall_ground
     lda world_state
     cpi 4
     jz world_action_entered
+world_walk_after_move:
     lda world_kid_action
     ora a
-    jz world_walk_stop
+    jz world_hold_idle
     cpi 1
     jnz world_dispatch_action
     call world_begin_walk
     call world_finish_cursor
-world_walk_stop:
-    jmp world_hold_idle
 
 ; Apple II COLL.S GETFWDDIST shortens a careful step at an edge or
 ; barrier. A stride is shorter than one tile, so back up an unsupported
@@ -1707,6 +1738,8 @@ world_step_commit:
     mov a,b
     sui walk_anchor
     sta placement_dx
+    xra a
+    sta world_foot_tested
     call world_motion_support
     pop d
     stc

@@ -850,284 +850,228 @@ pose_211:
     .db 5,128
 pose_212:
     .db 159
-    .dw 154
-    .db 0,128
+    .dw 2
+    .db 0,120
 pose_213:
-    .db 159
-    .dw 156
-    .db 0,128
+    .db 157
+    .dw 4
+    .db 0,112
 pose_214:
-    .db 159
-    .dw 158
-    .db 0,128
+    .db 157
+    .dw 194
+    .db 0,112
 pose_215:
-    .db 159
-    .dw 160
-    .db 0,128
+    .db 154
+    .dw 196
+    .db 0,80
 pose_216:
-    .db 159
-    .dw 162
-    .db 0,128
+    .db 147
+    .dw 198
+    .db 0,64
 pose_217:
-    .db 159
-    .dw 164
-    .db 0,128
+    .db 142
+    .dw 200
+    .db 0,40
 pose_218:
-    .db 159
-    .dw 166
-    .db 0,128
+    .db 149
+    .dw 202
+    .db 0,40
 pose_219:
-    .db 159
-    .dw 168
-    .db 0,128
+    .db 156
+    .dw 204
+    .db 0,104
 pose_220:
     .db 159
-    .dw 170
-    .db 0,128
+    .dw 206
+    .db 0,96
 pose_221:
     .db 159
-    .dw 172
-    .db 0,96
+    .dw 208
+    .db 0,104
 pose_222:
     .db 159
-    .dw 174
-    .db 0,112
+    .dw 210
+    .db 0,128
 pose_223:
     .db 159
-    .dw 176
-    .db 0,96
-pose_224:
-    .db 159
-    .dw 178
-    .db 0,96
-pose_225:
-    .db 159
-    .dw 184
-    .db 0,80
-pose_226:
-    .db 159
-    .dw 186
-    .db 0,88
-pose_227:
-    .db 159
-    .dw 188
-    .db 0,88
-pose_228:
-    .db 159
-    .dw 190
-    .db 0,120
-pose_229:
-    .db 159
-    .dw 192
-    .db 251,120
-pose_230:
-    .db 159
-    .dw 16538
+    .dw 16386
     .db 0,128
+pose_224:
+    .db 161
+    .dw 16388
+    .db 0,128
+pose_225:
+    .db 161
+    .dw 16578
+    .db 0,128
+pose_226:
+    .db 164
+    .dw 16580
+    .db 0,160
+pose_227:
+    .db 171
+    .dw 16582
+    .db 0,176
+pose_228:
+    .db 176
+    .dw 16584
+    .db 0,200
+pose_229:
+    .db 169
+    .dw 16586
+    .db 0,200
+pose_230:
+    .db 162
+    .dw 16588
+    .db 0,136
 pose_231:
     .db 159
-    .dw 16540
-    .db 0,128
+    .dw 16590
+    .db 0,144
 pose_232:
     .db 159
-    .dw 16542
-    .db 0,128
+    .dw 16592
+    .db 0,136
 pose_233:
     .db 159
-    .dw 16544
+    .dw 16594
     .db 0,128
 pose_234:
-    .db 159
-    .dw 16546
+    .db 168
+    .dw 212
     .db 0,128
 pose_235:
-    .db 159
-    .dw 16548
+    .db 168
+    .dw 214
     .db 0,128
 pose_236:
-    .db 159
-    .dw 16550
+    .db 168
+    .dw 216
     .db 0,128
 pose_237:
-    .db 159
-    .dw 16552
+    .db 166
+    .dw 218
     .db 0,128
 pose_238:
-    .db 159
-    .dw 16554
+    .db 173
+    .dw 220
     .db 0,128
 pose_239:
-    .db 159
-    .dw 16556
-    .db 0,144
+    .db 180
+    .dw 222
+    .db 0,128
 pose_240:
-    .db 159
-    .dw 16558
+    .db 180
+    .dw 222
     .db 0,128
 pose_241:
-    .db 159
-    .dw 16560
-    .db 0,144
+    .db 183
+    .dw 224
+    .db 0,128
 pose_242:
-    .db 159
-    .dw 16562
-    .db 0,144
+    .db 183
+    .dw 224
+    .db 0,128
 pose_243:
-    .db 159
-    .dw 16568
-    .db 0,160
+    .db 188
+    .dw 226
+    .db 0,128
 pose_244:
-    .db 159
-    .dw 16570
-    .db 0,152
+    .db 188
+    .dw 226
+    .db 0,128
 pose_245:
-    .db 159
-    .dw 16572
-    .db 0,152
+    .db 190
+    .dw 228
+    .db 0,128
 pose_246:
-    .db 159
-    .dw 16574
+    .db 190
+    .dw 228
     .db 0,128
 pose_247:
-    .db 159
-    .dw 16576
-    .db 5,128
+    .db 195
+    .dw 230
+    .db 0,128
 pose_248:
-    .db 168
-    .dw 194
+    .db 195
+    .dw 230
     .db 0,128
 pose_249:
-    .db 168
-    .dw 196
+    .db 197
+    .dw 232
     .db 0,128
 pose_250:
-    .db 168
-    .dw 198
+    .db 197
+    .dw 232
     .db 0,128
 pose_251:
-    .db 166
-    .dw 200
+    .db 200
+    .dw 234
     .db 0,128
 pose_252:
-    .db 173
-    .dw 202
+    .db 200
+    .dw 234
     .db 0,128
 pose_253:
-    .db 180
-    .dw 204
+    .db 200
+    .dw 236
     .db 0,128
 pose_254:
-    .db 180
-    .dw 204
+    .db 200
+    .dw 236
     .db 0,128
 pose_255:
-    .db 183
-    .dw 206
+    .db 200
+    .dw 236
     .db 0,128
 pose_256:
-    .db 183
-    .dw 206
+    .db 200
+    .dw 236
     .db 0,128
 pose_257:
-    .db 188
-    .dw 208
+    .db 200
+    .dw 236
     .db 0,128
 pose_258:
-    .db 188
-    .dw 208
+    .db 200
+    .dw 236
     .db 0,128
 pose_259:
-    .db 190
-    .dw 210
+    .db 200
+    .dw 236
     .db 0,128
 pose_260:
-    .db 190
-    .dw 210
+    .db 200
+    .dw 236
     .db 0,128
 pose_261:
-    .db 195
-    .dw 212
+    .db 200
+    .dw 236
     .db 0,128
 pose_262:
-    .db 195
-    .dw 212
+    .db 200
+    .dw 236
     .db 0,128
 pose_263:
-    .db 197
-    .dw 214
+    .db 200
+    .dw 236
     .db 0,128
 pose_264:
-    .db 197
-    .dw 214
+    .db 200
+    .dw 236
     .db 0,128
 pose_265:
     .db 200
-    .dw 216
+    .dw 236
     .db 0,128
 pose_266:
-    .db 200
-    .dw 216
-    .db 0,128
-pose_267:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_268:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_269:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_270:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_271:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_272:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_273:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_274:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_275:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_276:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_277:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_278:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_279:
-    .db 200
-    .dw 218
-    .db 0,128
-pose_280:
     .db 183
-    .dw 220
+    .dw 238
     .db 0,128
 scene_end:
 strike_pose = scene_end
-input_start = pose_277
-hold_pose = pose_280
+input_start = pose_263
+hold_pose = pose_266
 strike_end = scene_end
 scratch = 24320
 world_bump_back = 7
@@ -1184,11 +1128,11 @@ vertical_left = pose_168
 vertical_left_end = pose_190
 vertical_right = pose_190
 vertical_right_end = pose_212
-vertical_ceiling_left = pose_212
-vertical_ceiling_left_end = pose_230
-vertical_ceiling_right = pose_230
-vertical_ceiling_right_end = pose_248
-exit_stairs = pose_248
+testfoot_left = pose_212
+testfoot_left_end = pose_223
+testfoot_right = pose_223
+testfoot_right_end = pose_234
+exit_stairs = pose_234
 exit_banner:
     .db 170,226,12,8
     .db 251,130,130,131,130,130,130,131
@@ -1393,33 +1337,33 @@ world_guard_map:
     .db 0
 world_patch_table:
     .db 1,2,224
-    .dw 60181
+    .dw 61461
     .db 1,128,224
-    .dw 62999
+    .dw 64279
     .db 2,128,224
-    .dw 61640
+    .dw 62920
     .db 4,139,224
-    .dw 62117
+    .dw 63397
     .db 5,32,225
-    .dw 60145
+    .dw 62473
     .db 5,33,225
-    .dw 60921
+    .dw 63249
     .db 5,1,226
     .dw 63805
     .db 5,34,225
-    .dw 60689
+    .dw 63017
     .db 5,2,224
-    .dw 60668
-    .db 5,129,224
-    .dw 64978
+    .dw 61948
+    .db 5,129,225
+    .dw 58882
     .db 6,4,224
-    .dw 60181
+    .dw 61461
     .db 6,35,225
-    .dw 61248
-    .db 6,129,224
-    .dw 64208
+    .dw 63576
+    .db 6,129,225
+    .dw 58112
     .db 6,96,225
-    .dw 58436
+    .dw 60575
     .db 6,97,226
     .dw 65300
     .db 7,36,227
@@ -1427,73 +1371,73 @@ world_patch_table:
     .db 7,130,227
     .dw 61184
     .db 7,131,224
-    .dw 61155
+    .dw 62435
     .db 7,3,224
-    .dw 60668
+    .dw 61948
     .db 7,132,224
-    .dw 62560
+    .dw 63840
     .db 8,3,224
-    .dw 60181
+    .dw 61461
     .db 8,37,225
-    .dw 60445
+    .dw 62773
     .db 8,4,224
-    .dw 60668
+    .dw 61948
     .db 8,133,227
     .dw 64864
     .db 8,38,225
-    .dw 60806
+    .dw 63134
     .db 9,39,225
-    .dw 61030
+    .dw 63358
     .db 9,254,226
     .dw 61696
     .db 10,98,225
-    .dw 58938
+    .dw 61077
     .db 10,99,225
-    .dw 59436
+    .dw 61575
     .db 11,133,227
     .dw 64315
     .db 12,134,227
     .dw 63680
     .db 12,135,224
-    .dw 63422
+    .dw 64702
     .db 12,40,225
-    .dw 61139
+    .dw 63467
     .db 12,5,224
-    .dw 60668
-    .db 12,136,224
-    .dw 64593
+    .dw 61948
+    .db 12,136,225
+    .dw 58497
     .db 12,100,225
-    .dw 58687
+    .dw 60826
     .db 13,101,225
-    .dw 59926
+    .dw 62065
     .db 14,132,225
-    .dw 57088
+    .dw 59227
     .db 14,102,225
-    .dw 59187
+    .dw 61326
     .db 14,103,225
-    .dw 59683
+    .dw 61822
     .db 15,255,225
-    .dw 60570
+    .dw 62898
     .db 16,104,225
-    .dw 57778
+    .dw 59917
     .db 16,136,225
-    .dw 57433
+    .dw 59572
     .db 17,137,227
     .dw 62967
     .db 17,138,224
-    .dw 63815
+    .dw 65095
     .db 19,105,225
-    .dw 58107
+    .dw 60246
     .db 20,5,224
-    .dw 60181
+    .dw 61461
     .db 20,41,225
-    .dw 60300
+    .dw 62628
     .db 20,139,224
-    .dw 59648
+    .dw 60928
     .db 20,42,225
-    .dw 61355
-    .db 24,106,224
-    .dw 65323
+    .dw 63683
+    .db 24,106,225
+    .dw 62284
     .db 0
 world_floor_spans:
     .db 91,200,8,103,104,224,19,247,8,247,34,103,115,175,34,185,211,247,67,199,11,89,130,247,91,128,66,247,8,127,91,224,162,247,19,114,139,224,18,41,34,224,91,199,206,247,43,80,34,152,8,113,163,247,34,80,115,128,8,247,91,186,187,247,154,247,154,247,43,151,8,31,38,79,91,247,115,247,34,176,82,176,115,247,34,247,19,247,34,247,154,247,178,247,8,151,19,200
@@ -1550,8 +1494,8 @@ walk_room_7:
     .db 7
 walk_room_8:
     .dw level1_tiles + 210,walk_room_7,walk_room_6
-    .db 225
-    .dw 61462,3731,224
+    .db 4
+    .dw 25,3731,224
     .db 0
     .dw walk_room_21,walk_room_11
     .db 8
