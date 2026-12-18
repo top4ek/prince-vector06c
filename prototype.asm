@@ -3804,10 +3804,6 @@ gate_art:
     ; Use the shift table's alignment padding for the mask decoder.
     .include "world_gate_mask.inc"
 .endif
-.if !PHASE_CACHE || HYBRID_STRIKE || WALK_PROBE
-    .include "shift.inc"
-.endif
-
 .if PHASE_CACHE
 ; Stream only the windows occupied by phase slots.
 load_phase_cache:
@@ -3837,6 +3833,16 @@ load_finished:
     out 10h
     ret
 load_bank: .db 0
+.endif
+.if WORLD
+    .include "world_seam.inc"
+    .include "world_patches_early.inc"
+.endif
+.if !PHASE_CACHE || HYBRID_STRIKE || WALK_PROBE
+    .include "shift.inc"
+.endif
+
+.if PHASE_CACHE
     .include "fdd.inc"
 .endif
 .if WORLD

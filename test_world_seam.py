@@ -1,8 +1,8 @@
 """Key-driven 2 -> 6 seam grab, hold, pull-up and visible room-6 landing.
 
 Run with ``python test_world_seam.py [path/to/boots.bin]`` after building.
-Only the initial room/row/anchor/facing is staged; the grab, hold and
-pull-up use real arrow keys. The screen is the pass criterion. The hang
+Only the initial room/row/anchor/facing is staged; the grab, Shift-held
+hang and pull-up use real keys. The screen is the pass criterion. The hang
 keeps its hand contact at the edge; the pull-up lands a readable standing
 pose on the room-6 surface, not a sliver inside the post.
 """
@@ -19,6 +19,7 @@ import msgpack
 from PIL import Image
 
 LEFT, UP, RIGHT, DOWN = 37, 38, 39, 40
+SHIFT = 160
 ACTOR = {(224, 224, 192), (224, 128, 128), (160, 128, 64)}
 
 
@@ -122,6 +123,7 @@ def run(proc, port):
             frames(40)
             assert diag()['room'] == 2 and diag()['row'] == 1
 
+            key(SHIFT, True)
             key(UP, True)
             for _ in range(150):
                 frames(1)
@@ -148,6 +150,7 @@ def run(proc, port):
             else:
                 raise AssertionError('Up did not pull the Prince into room 6')
             key(UP, False)
+            key(SHIFT, False)
             for _ in range(180):
                 frames(10)
                 probe = shot()

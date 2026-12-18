@@ -13,6 +13,9 @@ world_death_last_frame = 5
 world_crouch = 10
 world_drink = 11
 world_recover = 12
+world_standup = 13
+world_bump = 14
+world_hardbump = 15
 world_strike_frame = 4
 world_reach = 29
 world_engage_distance = 86
@@ -29,48 +32,75 @@ world_reset_combat:
     sta world_keys
     mvi a,3
     sta world_life
-    lxi h,world_guard_map
-    lxi d,world_guard_state
-    mvi b,24
-world_reset_guard:
-    mov a,m                 ; X, row, facing, hit points in the source map
-    stax d
+    xra a
+    lxi h,world_guard_state
+    mvi b,48
+world_reset_guard_clear:
+    mov m,a
     inx h
-    inx h
-    inx h
-    inx d
-    mov a,m
-    stax d
-    inx h
-    inx d
     dcr b
-    jnz world_reset_guard
-    ret
+    jnz world_reset_guard_clear
+    lxi h,world_guard_map
+world_reset_guard:
+    mov a,m                 ; sparse map: room, X, row, facing, hit points
+    ora a
+    rz
+    mov c,a
+    inx h
+    mov d,m                 ; X
+    inx h
+    inx h
+    inx h
+    mov e,m                 ; hit points
+    inx h
+    push h
+    mov a,c
+    dcr a
+    add a
+    mov l,a
+    mvi h,0
+    lxi b,world_guard_state
+    dad b
+    mov m,d
+    inx h
+    mov m,e
+    pop h
+    jmp world_reset_guard
 
 world_enter_combat_room:
     call world_room_index
-    mov e,a
-    add a
-    add a
-    mov c,a
-    mvi b,0
-    lxi h,world_guard_map
-    dad b
-    mov a,e
+    mov b,a
+    inr b
     add a
     mov e,a
     mvi d,0
-    push h
     lxi h,world_guard_state
     dad d
     shld world_guard_slot
-    pop h
+    lxi h,world_guard_map
+world_enter_guard_scan:
+    mov a,m
+    ora a
+    jz world_enter_guard_absent
+    cmp b
+    jz world_enter_guard_found
+    lxi d,5
+    dad d
+    jmp world_enter_guard_scan
+world_enter_guard_absent:
+    xra a
+    sta world_guard_row
+    sta world_guard_dir
+    jmp world_enter_guard_ready
+world_enter_guard_found:
+    inx h
     inx h
     mov a,m
     sta world_guard_row
     inx h
     mov a,m
     sta world_guard_dir
+world_enter_guard_ready:
     xra a
     sta world_guard_action
     sta world_guard_frame
@@ -145,8 +175,15 @@ world_compose_guard_at_y:
 ; HL points to the walking Prince record unless an interaction overrides it.
 world_prince_pose:
     lda world_kid_combat
-    ora a
-    rz
+    jnz world_prince_action
+    lda walk_direction
+    ani 4
+    rrc
+    rrc
+    adi world_action_bank
+    out 10h
+    ret
+world_prince_action:
     mov b,a
     cpi world_recover
     jnz world_prince_pose_index
@@ -161,9 +198,14 @@ world_prince_pose_facing:
     lxi h,world_prince_art
 world_actor_record:
     ; B=one-based action, C=frame, A=facing (1 left, 4 right).
-    dcr b
     ani 4
     rrc
+    mov d,a
+    rrc
+    adi world_action_bank
+    out 10h
+    mov a,d
+    dcr b
     add b
     add b
     add b
@@ -224,8 +266,7 @@ world_crouch_input:
     mvi a,world_drink
     jmp world_start_kid_action
 world_empty_crouch:
-    mvi a,world_crouch
-    jmp world_start_kid_action
+    jmp world_start_crouch
 
 world_duel_input:
     lda world_keys
@@ -371,6 +412,12 @@ world_tick_kid:
     jz world_tick_crouch
     cpi world_recover
     jz world_tick_recover
+    cpi world_standup
+    jz world_tick_standup
+    cpi world_bump
+    jz world_tick_bump
+    cpi world_hardbump
+    jz world_tick_hardbump
     mov b,a
     lxi h,world_kid_frame
     inr m
@@ -428,9 +475,89 @@ world_tick_recover:
     rc
     jmp world_clear_kid_move
 world_tick_crouch:
+    lda world_kid_frame
+    cpi 2
+    jz world_crouch_hold
+    cpi 7
+    jz world_crouch_end_crawl
+    inr a
+    sta world_kid_frame
+    lxi h,world_crouch_offsets
+    jmp world_script_reach
+world_crouch_end_crawl:
+    mvi a,2
+    sta world_kid_frame
+world_crouch_hold:
     lda walk_held
     ani 8
-    rnz
+    jz world_standup_start
+    lda walk_direction
+    cpi 1
+    jnz world_crouch_edge_right
+    lda world_edge
+    ani 1
+    jnz world_crouch_crawl
+    ret
+world_crouch_edge_right:
+    lda world_edge
+    ani 4
+    jz world_crouch_stay
+world_crouch_crawl:
+    lda placement_dx
+    sta world_pose_base
+    mvi a,3
+    sta world_kid_frame
+    lxi h,world_crouch_offsets + 3
+    xra a
+    jmp world_script_reach
+world_crouch_stay:
+    ret
+world_begin_reach:
+    sta world_kid_combat
+    xra a
+    sta world_kid_frame
+    lda placement_dx
+    sta world_pose_base
+    xra a
+    jmp world_script_reach
+world_standup_start:
+    mvi a,world_standup
+    lxi h,world_standup_offsets
+    jmp world_begin_reach
+world_tick_standup:
+    lda world_kid_frame
+    cpi 9
+    jz world_wall_action_done
+    inr a
+    sta world_kid_frame
+    lxi h,world_standup_offsets
+    jmp world_script_reach
+world_tick_bump:
+    lda world_kid_frame
+    cpi 2
+    jz world_wall_action_done
+    inr a
+    sta world_kid_frame
+    ret
+world_tick_hardbump:
+    lda world_kid_frame
+    cpi 13
+    jz world_wall_action_done
+    inr a
+    sta world_kid_frame
+    lxi h,world_hardbump_offsets
+    jmp world_script_reach
+world_wall_action_done:
+    xra a
+    sta world_kid_combat
+    sta world_kid_frame
+    ret
+world_start_crouch:
+    mvi a,world_crouch
+    lxi h,world_crouch_offsets
+    call world_begin_reach
+    stc
+    ret
 world_clear_kid_move:
     xra a
 world_store_kid_move:
@@ -926,6 +1053,10 @@ world_prince_art:
     .dw world_prince_pickup_left,world_prince_pickup_right
     .dw world_prince_crouch_left,world_prince_crouch_right
     .dw world_prince_drink_left,world_prince_drink_right
+    .dw 0,0
+    .dw world_prince_standup_left,world_prince_standup_right
+    .dw world_prince_bump_left,world_prince_bump_right
+    .dw world_prince_hardbump_left,world_prince_hardbump_right
 world_guard_art:
     .dw world_guard_ready_left,world_guard_ready_right
     .dw 0,0
@@ -1188,6 +1319,8 @@ world_input:
     ora a
     jnz world_input_combat
     lda world_state
+    cpi 11
+    jz world_input_combat
     ora a
     rnz                    ; cannot crouch while moving/in the air
 world_input_combat:

@@ -74,6 +74,7 @@ world_draw_patch_entry:
     rz
     mov a,b
     stax d
+    sta world_patch_current
     mov a,m                 ; EDD bank
     sta world_patch_bank
     out 10h
@@ -82,6 +83,8 @@ world_draw_patch_entry:
     inx h
     mov h,m
     mov l,e                 ; HL = asset address
+world_patch_asset:
+    shld world_patch_base
     mov a,m
     sta world_patch_version
     inx h
@@ -207,6 +210,40 @@ world_patch_store_page:
     cz world_patch_gate_mask
     xra a
     out 10h                 ; leave VRAM addressable for the actor blits
+    lda world_patch_version
+    ani 80h
+    rz
+    lda world_patch_version
+    ani 7fh
+    mov e,a
+    mvi d,0
+    lxi h,world_overlap_table
+    dad d
+    mov e,m
+    inx h
+    mov d,m
+    lhld world_patch_base
+    dad d
+    lda world_patch_bank
+    out 10h                 ; map the asset bank holding the trailer
+    mov a,m                 ; neighbour selector
+    inx h                   ; -> per-P-frame correction offsets
+    push h
+    call world_patch_frame  ; A = neighbour frame
+    mov c,a
+    pop h
+    lda world_patch_current
+    add a
+    mov e,a
+    mvi d,0
+    dad d
+    mov e,m
+    inx h
+    mov d,m
+    lhld world_patch_base
+    dad d                   ; HL = correction asset in the same bank
+    mov b,c                 ; B = neighbour frame
+    call world_patch_asset
     ret
 
 ; Version 1 stores a shared rectangle. Version 2 prefixes each frame
@@ -242,9 +279,6 @@ world_patch_frame:
     mov a,m                 ; lift 0..15
     ora a
     rar
-    ret
-world_patch_sword:
-    lda world_sword
     ret
 world_patch_exit:
     lda world_exit_open
@@ -287,20 +321,11 @@ world_patch_loose:
 world_patch_loose_fall:
     ani 0fh                 ; falling state low nibble = frame index
     ret
+
+world_patch_sword:
+    lda world_sword
+    ret
 world_patch_loose_gone:
-    mvi a,world_loose_hole_frame
+    mvi a,7
     ret
 
-world_patch_bank: .db 0
-world_patch_version: .db 0
-world_patch_kind: .db 0
-world_patch_width: .db 0
-world_patch_height: .db 0
-world_patch_first: .db 0
-world_patch_end: .db 0
-world_patch_row: .db 0
-world_patch_col: .db 0
-world_patch_pages: .db 0
-world_patch_left: .db 0
-world_patch_run: .db 0
-world_patch_value: .db 0

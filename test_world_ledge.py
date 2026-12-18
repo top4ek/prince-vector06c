@@ -17,9 +17,12 @@ hand column (x-4 or x+2) and both put the grabbed foot on column 0, the
 tile linked to the exit. ``world_ledge_found`` presses the plate with
 ``world_press_tile`` before the pull-up starts.
 
-The game screen is sampled in its own 256x256 coordinates; the emulator
-frame may add a border and repeat pixels horizontally, so the region
-helper derives the border and scale from the frame dimensions.
+Shift holds a hang; releasing it (or a fresh Down) lets go, and Up pulls
+up. Down with the back to an exposed shelf edge climbs down into a hang
+without immediately moving to the lower story. The game screen is sampled
+in its own 256x256 coordinates; the emulator frame may add a border and
+repeat pixels horizontally, so the region helper derives the border and
+scale from the frame dimensions.
 """
 
 import re
@@ -33,6 +36,7 @@ from pathlib import Path
 import msgpack
 
 LEFT, UP, RIGHT, DOWN = 37, 38, 39, 40
+SHIFT = 160
 LEFT_DIR, RIGHT_DIR = 1, 4
 
 # Game-screen boxes (x0, x1, y0, y1).
@@ -233,6 +237,7 @@ def run(proc, port):
             standing_right = settled(LOWER_BOX)
             closed = settled(EXIT_BOX)
             plate_released = settled(PLATE_BOX)
+            key(SHIFT)
             grab(expected_exit=1)
             # Hold the hang. The deferred erase and hang commit settle in
             # about 30 frames; sampling before that can catch the erased
@@ -268,11 +273,13 @@ def run(proc, port):
             finally:
                 key(UP, False)
             assert climbed_right, 'holding Up on the right ledge did not pull up'
+            key(SHIFT, False)
 
             # --- Facing left: the mirrored grab uses the other hand and
             # landing path; holding Up then pulls the Prince onto story 0.
             stage(LEFT_GRAB_X, 1, LEFT_DIR)
             standing_left = settled(LOWER_BOX)
+            key(SHIFT)
             grab(expected_exit=1)
             assert read('world_state') == 5, 'the left grab ended too early'
             hang_left = settled(LOWER_BOX)
@@ -291,6 +298,7 @@ def run(proc, port):
             finally:
                 key(UP, False)
             assert climbed, 'holding Up on the ledge did not pull the Prince up'
+            key(SHIFT, False)
             assert room() == 9, 'the pull-up changed the room'
             upper_climbed = settled(UPPER_BOX)
             assert differences(upper_hang, upper_climbed) > 300, (
@@ -300,23 +308,123 @@ def run(proc, port):
             assert differences(open_after_climb, open_at_grab) <= 16, (
                 'the open exit frame changed after the climb')
 
-            # --- Release the plate edge without pulling up. The pillar
-            # below is not visible floor, so the Prince falls rather than
-            # standing inside it; the opened exit stays open during the fall.
-            stage(RIGHT_GRAB_X, 1, RIGHT_DIR)
-            grab(expected_exit=1)
-            frames(20)
+            # --- Down with the back to an exposed edge: climb down and
+            # hang from the shelf lip instead of stepping off into a fall.
+            # Holding Down through the transition must not repeat or drop;
+            # Shift keeps the hang and Up pulls back onto the story above.
+            stage(35, 0, LEFT_DIR)
+            standing_shelf = settled(LOWER_BOX)
+            life = read('world_life')
+            key(SHIFT)
             key(DOWN)
             try:
-                fell = False
+                saw_climbdown = False
+                for _ in range(240):
+                    frames(1)
+                    state = read('world_state')
+                    if state == 10:
+                        saw_climbdown = True
+                    if state == 5:
+                        break
+                else:
+                    raise AssertionError('Down at the back edge did not grab the lip')
+                assert saw_climbdown, 'the back-edge descent skipped its climb-down sequence'
+                assert read('world_row') == 1, 'climb down did not hang below the shelf'
+                # Keep Down held: the fresh press was consumed once and the
+                # Shift-held hang must persist.
+                frames(15)
+                assert read('world_state') == 5, 'holding Down repeated the climb-down'
+            finally:
+                key(DOWN, False)
+            frames(20)
+            assert read('world_state') == 5, 'the climb-down hang ended too early'
+            hang_shelf = settled(LOWER_BOX)
+            assert differences(standing_shelf, hang_shelf) > 300, (
+                'no visible hanging sprite after the climb-down')
+            key(UP)
+            try:
+                climbed_down = False
+                for _ in range(180):
+                    frames(1)
+                    if read('world_row') == 0 and read('world_state') == 0:
+                        climbed_down = True
+                        break
+            finally:
+                key(UP, False)
+                key(SHIFT, False)
+            assert climbed_down, 'Up did not pull up from the climbed-down hang'
+            assert 18 <= x_position() <= 41, (
+                'the climb-down return left the shelf', x_position())
+            assert read('world_exit_open') == 1, 'the climb-down closed the exit'
+
+            # --- Releasing Shift from the climb-down hang lets go and lands
+            # on the lower story without an extra story of damage.
+            stage(35, 0, LEFT_DIR)
+            life = read('world_life')
+            key(SHIFT)
+            key(DOWN)
+            try:
+                for _ in range(240):
+                    frames(1)
+                    if read('world_state') == 5:
+                        break
+                else:
+                    raise AssertionError('the back-edge descent did not hang')
+            finally:
+                key(DOWN, False)
+            frames(10)
+            key(SHIFT, False)
+            landed = False
+            for _ in range(120):
+                frames(1)
+                if read('world_state') == 0 and read('world_row') == 1:
+                    landed = True
+                    break
+            assert landed, 'releasing Shift did not drop to the lower story'
+            assert read('world_life') == life, 'the short drop from the hang hurt'
+
+            # --- A fresh Down while Shift holds releases the hang too.
+            stage(35, 0, LEFT_DIR)
+            key(SHIFT)
+            key(DOWN)
+            try:
+                for _ in range(240):
+                    frames(1)
+                    if read('world_state') == 5:
+                        break
+                else:
+                    raise AssertionError('the back-edge descent did not hang again')
+            finally:
+                key(DOWN, False)
+            frames(10)
+            key(DOWN)
+            try:
+                landed = False
                 for _ in range(120):
                     frames(1)
-                    if read('world_state') == 4:
-                        fell = True
+                    if read('world_state') == 0 and read('world_row') == 1:
+                        landed = True
                         break
             finally:
                 key(DOWN, False)
-            assert fell, 'releasing the plate edge did not start a fall'
+                key(SHIFT, False)
+            assert landed, 'a fresh Down did not release the climb-down hang'
+
+            # --- Release Shift on the plate edge without pulling up. The
+            # pillar below is not visible floor, so the Prince falls rather
+            # than standing inside it; the opened exit stays open during the fall.
+            stage(RIGHT_GRAB_X, 1, RIGHT_DIR)
+            key(SHIFT)
+            grab(expected_exit=1)
+            frames(20)
+            key(SHIFT, False)
+            fell = False
+            for _ in range(120):
+                frames(1)
+                if read('world_state') == 4:
+                    fell = True
+                    break
+            assert fell, 'releasing Shift on the plate edge did not start a fall'
             assert read('world_exit_open') == 1, 'releasing closed the exit'
         finally:
             cmd(4)

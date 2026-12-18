@@ -232,6 +232,7 @@ class RoomAsset:
     background: bytes       # pack_room RLE for draw_background
     coverage: bytes         # full-256-row foreground blob
     patches: dict           # (room, block) -> patch bytes
+    masks: dict             # (room, block) -> per-frame row-major opacity rows
 
 
 @dataclass(frozen=True)
@@ -402,40 +403,72 @@ def _room_tiles(room, foreground):
 
 
 def room_support_spans(room, row):
-    """Return visible walkable top intervals (screen X, inclusive)."""
+    """Return visible platform intervals (screen X, inclusive).
+
+    Original CTRLSUBS.S CMPSPACE gives every kind from 1 to 25 except
+    pillartop, panelwof and block a floor.  Posts and rubble are floor
+    pieces whose blue top can be hidden by foreground art.  A visible
+    floor fragment starts a contiguous floor run through those occluded
+    cells; a trailing post/rubble carries the platform to the end of its
+    tile.  A leading pillar with no visible top of its own remains air.
+    """
     pixels = _room_raster(room)
     y = LANDING_Y + row * ROW_HEIGHT
+    kinds = [room.kind(row * 10 + col) for col in range(10)]
 
-    def supported(kind):
-        # Posts and rubble are scenery, not a walkable top surface.
-        return 1 <= kind < 26 and kind not in (3, 9, 12, 14, 20)
+    def floor_kind(kind):
+        return 1 <= kind < 26 and kind not in (9, 12, 20)
 
-    def floor_piece(kind):
-        return supported(kind)
+    occluders = (3, 14)
+    runs = []
+    start = None
+    for col, kind in enumerate(kinds):
+        if floor_kind(kind):
+            if start is None:
+                start = col
+        elif start is not None:
+            runs.append((start, col - 1))
+            start = None
+    if start is not None:
+        runs.append((start, 9))
 
-    xs = []
-    for x in range(ROOM_X, ROOM_X + 10 * TILE_WIDTH):
-        col = (x - ROOM_X) // TILE_WIDTH
-        offset = (x - ROOM_X) % TILE_WIDTH
-        kind = room.kind(row * 10 + col)
-        if kind == 4:
-            # A gate is a movable barrier over a floor tile: its floor
-            # stays regardless of the painted bar position.
-            xs.append(x)
-            continue
-        if pixels[y * SCREEN_SIZE + x] != 3:
-            continue
-        spill = (col and floor_piece(room.kind(row * 10 + col - 1))
-                 and offset <= 10)
-        if supported(kind) or spill:
-            xs.append(x)
     spans = []
-    for x in xs:
-        if not spans or x > spans[-1][1] + 2:
-            spans.append([x, x])
+    for first, last in runs:
+        left_x = ROOM_X + TILE_WIDTH * first
+        right_x = ROOM_X + TILE_WIDTH * (last + 1) - 1
+        supported = []
+        for x in range(left_x, right_x + 1):
+            col = (x - ROOM_X) // TILE_WIDTH
+            kind = kinds[col]
+            if kind == 4:       # a gate is a barrier over a full floor cell
+                supported.append(x)
+            elif pixels[y * SCREEN_SIZE + x] == 3:
+                supported.append(x)
+        pieces = []
+        for x in supported:
+            if not pieces or x > pieces[-1][1] + 2:
+                pieces.append([x, x])
+            else:
+                pieces[-1][1] = x
+        visible = [(a, b) for a, b in pieces if b - a + 1 >= 5]
+        if not visible:
+            continue
+        left = visible[0][0]
+        right = visible[-1][1]
+        if kinds[last] in occluders:
+            # The floor continues behind the foreground post/rubble to
+            # the end of its cell.
+            right = right_x
         else:
-            spans[-1][1] = x
-    return tuple((left, right) for left, right in spans if right - left + 1 >= 5)
+            # A painted perspective lip may extend into the next cell.
+            limit = min(ROOM_X + 10 * TILE_WIDTH - 1, right_x + 11)
+            x = right + 1
+            while x <= limit and pixels[y * SCREEN_SIZE + x] == 3:
+                right = x
+                x += 1
+        if right - left + 1 >= 5:
+            spans.append((left, right))
+    return tuple(spans)
 
 
 def _room_raster(room, foreground=False):
@@ -564,11 +597,11 @@ def decode_patch(patch):
     top and height are returned as ``None``.
     """
     version, kind, byte_col, top, width, height, count = patch[:7]
-    if version not in (1, 2):
+    if version < 128 and version not in (0, 1, 2, 3):
         raise ValueError(f'unsupported patch version {version}')
     offset = 7
     frames = []
-    planes_per_frame = 3 if version == 1 and kind == 1 else 2
+    planes_per_frame = 3 if version != 2 and kind == 1 else 2
     for _ in range(count):
         if version == 2:
             frame_top, frame_height = patch[offset], patch[offset + 1]
@@ -1050,20 +1083,39 @@ def _plate_patch(pixels, byte_col, floor, opener=False):
     ``floor`` is the tile's floor-prop top.  The nine-row rectangle starts
     three rows above the walking line, so the released frame shows the slab
     raised and the pressed frame (``opener``: plain floor) shows it sunk.
+    Returns the encoded patch and each frame's opaque pixel rows in VRAM
+    row order (bottom row first), aligned with plane columns.
     """
     width, height = 3, 9
     top = floor + (LANDING_Y - FLOOR_PROP_TOP) - PLATE_SINK
     x = byte_col * 8
     span = width * 8
     up, down = bytearray(pixels), bytearray(pixels)
+    slab_rows = []
     for row, line in enumerate(_plate_slab()):
         start = (top + row) * 256 + x
         up[start:start + span] = line
+        slab_rows.append(row)
         if not opener:
             pressed = start + PLATE_SINK * SCREEN_SIZE
             down[pressed:pressed + span] = line
-    return _patch(7, byte_col, top, width, height,
-                  tuple(_frame_from_screen(p, byte_col, top, width, height) for p in (up, down)))
+
+    def mask_rows(rows):
+        out = [bytearray(span) for _ in range(height)]
+        for row in rows:
+            # Screen row ``top + row`` is VRAM row ``dest_top + height - 1 - row``;
+            # decoded frame columns list rows bottom-to-top starting at dest_top.
+            dest_row = height - 1 - row
+            if 0 <= dest_row < height:
+                out[dest_row][:] = b'\1' * span
+        return tuple(bytes(row) for row in out)
+
+    up_mask = mask_rows(slab_rows)
+    down_mask = mask_rows(()) if opener else mask_rows(
+        tuple(row + PLATE_SINK for row in slab_rows))
+    patch = _patch(7, byte_col, top, width, height,
+                   tuple(_frame_from_screen(p, byte_col, top, width, height) for p in (up, down)))
+    return patch, (up_mask, down_mask)
 
 
 
@@ -1095,6 +1147,7 @@ def build_room_asset(room, inherited=(), incoming=()):
     background = pack_room(_planes(pixels, 2))
 
     patches = {}
+    masks = {}
     rects = []
     for gate, from_left in itertools.chain(((gate, False) for gate in room.gates),
                                           ((gate, True) for gate in inherited)):
@@ -1152,13 +1205,16 @@ def build_room_asset(room, inherited=(), incoming=()):
         row, col = divmod(block, 10)
         byte_col = (ROOM_X + TILE_WIDTH * col) // 8
         row_top = ROOM_TOP + ROW_HEIGHT * row
-        patches[(room.number, block)] = (
-            _spike_patch(pixels, byte_col, row_top) if kind == 2 else
-            _plate_patch(pixels, byte_col, row_top + FLOOR_PROP_TOP,
-                         opener=kind == UPRESS))
+        if kind == 2:
+            patches[(room.number, block)] = _spike_patch(pixels, byte_col, row_top)
+        else:
+            patch, mask_frames = _plate_patch(pixels, byte_col, row_top + FLOOR_PROP_TOP,
+                                               opener=kind == UPRESS)
+            patches[(room.number, block)] = patch
+            masks[(room.number, block)] = mask_frames
 
     coverage = _packed_mask(mask, rects)
-    return RoomAsset(room.number, background, coverage, patches)
+    return RoomAsset(room.number, background, coverage, patches, masks)
 
 
 # --------------------------------------------------------------------------
