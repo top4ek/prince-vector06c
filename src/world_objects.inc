@@ -188,7 +188,7 @@ world_prince_action:
     cpi world_recover
     jnz world_prince_pose_index
     mvi b,world_crouch
-    xra a                   ; pose 109; the frame byte is a recovery counter
+    mvi a,2                 ; pose 109; the frame byte is a recovery counter
     jmp world_prince_pose_facing
 world_prince_pose_index:
     lda world_kid_frame
