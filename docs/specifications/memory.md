@@ -21,9 +21,9 @@ The `8000h`–`FFFFh` range is a single 32 KiB window: normally VRAM, or one sel
 | `0100`–`3280` | 12,673 B | Resident game executable, tables and variables (`program_end = 3281h`) | Persistent; hot paths stay in RAM |
 | `3281`–`3C7B` | 2,555 B | Executable headroom up to build-enforced limit | Currently unused; not a hardware limit |
 | `3C7C`–`3CFF` | 132 B | Persistent world object state (`world_guard_state = world_mask - world_object_bytes`) | Reset on new attempt; persists across rooms in one attempt |
-| `3D00`–`5CFF` | 8,192 B | `world_mask`: room RLE staging first, then decoded coverage mask (32 columns × 256 rows) | Reused at each room transition; read during composition/clipping |
+| `3D00`–`5CFF` | 8,192 B | `world_mask`: decoded coverage (32 columns × 256 rows) | Clear and decode on entry; update for gates and read during clipping |
 | `5D00`–`5EFF` | 512 B | Dirty/copy workspace reserved by the build (`dirty_now = scratch - 512`) | Per pose/commit; reset as needed |
-| `5F00`–`7EFF` | 8,192 B | Composition scratch: 32 byte columns × 128 rows × 2 planes for the actor/object strip | Per pose/commit |
+| `5F00`–`7EFF` | 8,192 B | `scratch`: staged background and coverage streams, then two-plane composition strip | Reuse for composition only after both streams have been consumed |
 | `7F00`–`7FFF` | 256 B | Stack reserve; `SP` initialized to `8000h` and grows downward | Whole run; build leaves 256 B |
 | `8000`–`FFFF` | 32,768 B | Memory-mapped window: VRAM (default) or one selected EDD bank | Switched per access; restore VRAM before returning to normal rendering |
 
@@ -76,7 +76,7 @@ Hot gameplay paths, input handling and interrupt-sensitive code remain in RAM. C
 After the M0 audit, implement the lowest-risk memory/EDD layout revision needed to provide measurable executable-code headroom and/or validated overlay capacity. Before/after reports must give exact addresses, sizes, headroom, stack high-water, EDD occupancy and disk regions. Candidate changes include reclaiming measured waste, relocating cold code/data to a verified overlay or EDD slot, or tightening conservative reservations; rejected alternatives must record the measurement or hardware restriction that rejected them. A layout change must preserve cold boot from one disk, one EDD, no in-action FDD reads and Level 1 regressions.
 
 ### MEM-08 — Lifetime and reuse correctness
-Memory may be reused only when the previous lifetime has ended and the new user initializes it. In particular, room RLE staging may become the coverage mask only after the background draw completes; dirty bounds and composition scratch must be reset per pose/room as required; object and patch caches must be invalidated and reinitialized on room entry and Ctrl+Down restart; overlay slot contents must never be assumed to belong to the newly entered room before the room's overlay is loaded or absence is verified.
+Memory may be reused only when the previous lifetime has ended and the new user initializes it. Draw the background before decoding coverage into the separate mask. Keep staged coverage intact until decoding finishes. Reset dirty bounds and composition scratch per pose/room as required; invalidate and reinitialize room-local object and patch caches on entry and Ctrl+Down restart. Never assume the overlay belongs to the new room before loading it or verifying absence. See the [working-set audit](../audits/M0-AUD04-working-sets.md).
 
 ### MEM-09 — Budget evidence for every memory-affecting change
 Every PR that changes executable size, tables, stack usage, EDD contents, overlay slot size or RAM buffers must include before/after bytes and addresses, build limit/headroom, affected lifetimes, and the comparable ROM/EDD/FDD report. A reduction in one region cannot hide an overflow or new alias in another. Report the actual `prince.fdd` SHA-256 when the playable image changes.
