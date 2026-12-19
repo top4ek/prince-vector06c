@@ -24,6 +24,8 @@ CYLINDER_BYTES = 2 * 5 * SECTOR_BYTES
 DISK_BYTES = 80 * CYLINDER_BYTES
 OVERLAY_CYLINDERS = 3  # Code reservation; EDD banks start immediately after it.
 ROOM_CYLINDER = 18     # Code and all four 32 KiB EDD windows end before here.
+WORLD_ROOMS = range(1, 25)
+WORLD_OVERLAY_BYTES = 4096
 WORLD_BACKGROUND_BYTES = 0x2000
 WORLD_SCRATCH = 0x5f00
 WORLD_OBJECT_BYTES = 132
@@ -1174,6 +1176,26 @@ def _prepare_world_overlaps(level, assets, patches):
     return decorated, descriptors
 
 
+def _room_cylinder(number):
+    cylinder = ROOM_CYLINDER + number - 1
+    if number not in WORLD_ROOMS or (cylinder + 1) * CYLINDER_BYTES > DISK_BYTES:
+        raise SystemExit(f'Room {number} outside the disk reservation')
+    return cylinder
+
+
+def room_layout(number, art_bytes, overlay_bytes):
+    """Return the loader record for one cylinder, rounding each transfer separately."""
+    if not 0 < art_bytes <= WORLD_STAGE_BYTES:
+        raise SystemExit(f'Room {number} invalid staging size: {art_bytes}')
+    if not 0 <= overlay_bytes <= WORLD_OVERLAY_BYTES:
+        raise SystemExit(f'Room {number} invalid overlay size: {overlay_bytes}')
+    sectors = (art_bytes + SECTOR_BYTES - 1) // SECTOR_BYTES
+    extra = (overlay_bytes + SECTOR_BYTES - 1) // SECTOR_BYTES
+    if (sectors + extra) * SECTOR_BYTES > CYLINDER_BYTES:
+        raise SystemExit(f'Room {number} exceeds its cylinder')
+    return sectors, _room_cylinder(number), extra
+
+
 def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
     def place(blob):
         bank = max((i for i, end in enumerate(ends) if end + len(blob) <= 0x8000),
@@ -1312,13 +1334,8 @@ def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
     for number, room in level.rooms.items():
         bg, mask = assets[number].background, assets[number].coverage
         size = len(bg) + len(mask)
-        sectors = (size + SECTOR_BYTES - 1) // SECTOR_BYTES
-        if sectors * SECTOR_BYTES > WORLD_STAGE_BYTES:
-            raise SystemExit(f'Room {number} exceeds the staging area')
         length, blob = overlays[number]
-        extra = (length + len(blob) + SECTOR_BYTES - 1) // SECTOR_BYTES
-        if (sectors + extra) * SECTOR_BYTES > CYLINDER_BYTES:
-            raise SystemExit(f'Room {number} exceeds its cylinder')
+        layout = room_layout(number, size, length + len(blob))
         address = base + length
         for selector, patch in rooms[number]:
             code.extend((f'    mvi a,{selector}', f'    lxi h,{address}',
@@ -1333,7 +1350,7 @@ def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
         result.extend((
             f'{room_label(number)}:',
             f'    .dw level1_tiles + {(number - 1) * 30},{room_label(room.left)},{room_label(room.right)}',
-            db((sectors, ROOM_CYLINDER + number - 1, extra)), f'    .dw {len(bg)},{len(mask)}',
+            db(layout), f'    .dw {len(bg)},{len(mask)}',
             db((exit_x,)), f'    .dw {room_label(room.up)},{room_label(room.down)}', db((number,)),
         ))
     (BUILD / 'room_code.inc').write_text('\n'.join(code) + '\n    .dw program_end\n')
@@ -1375,8 +1392,15 @@ def write_boot_disk(output, rom, assets, rooms=()):
         raise SystemExit('EDD preload overlaps the room graphics')
     disk[start:start + len(rom)] = rom
     disk[asset_start:asset_start + len(assets)] = assets
+    occupied = set()
     for number, blob in rooms:
-        start = (ROOM_CYLINDER + number - 1) * CYLINDER_BYTES
+        cylinder = _room_cylinder(number)
+        if cylinder in occupied:
+            raise SystemExit(f'Duplicate room cylinder {cylinder}')
+        if not 0 < len(blob) <= CYLINDER_BYTES:
+            raise SystemExit(f'Room {number} invalid cylinder payload: {len(blob)}')
+        occupied.add(cylinder)
+        start = cylinder * CYLINDER_BYTES
         disk[start:start + len(blob)] = blob
     output.write_bytes(disk)
 
@@ -1417,7 +1441,7 @@ def main():
                         help='add timed guard attacks, parries and damage (requires --hybrid-strike)')
     parser.add_argument('--walk-probe', action='store_true',
                         help='play the selected LEVEL1 row and its linked rooms without combat')
-    parser.add_argument('--room', type=int, choices=range(1, 25), default=3, metavar='1–24',
+    parser.add_argument('--room', type=int, choices=WORLD_ROOMS, default=3, metavar='1–24',
                         help='LEVEL1 room for the combat or walking probe (default: 3)')
     parser.add_argument('--floor-row', type=int, choices=range(3), default=1,
                         help='zero-based LEVEL1 row for the combat or walking probe (default: 1)')
@@ -1541,7 +1565,10 @@ def build(parser, args, *, level=None):
             art_blob = asset.background + asset.coverage
             code = linked[offset:offset + length]
             offset += length
-            rooms.append((number, art_blob + bytes(-len(art_blob) % SECTOR_BYTES) + code + blob))
+            sectors, cylinder, extra = room_layout(number, len(art_blob), len(code) + len(blob))
+            print(f'FDD C{cylinder}: art {len(art_blob)}/{sectors * SECTOR_BYTES}, '
+                  f'overlay {len(code) + len(blob)}/{extra * SECTOR_BYTES} bytes')
+            rooms.append((number, art_blob.ljust(sectors * SECTOR_BYTES, b'\0') + code + blob))
         if offset != len(linked) - 2:
             raise SystemExit('Room overlay instruction sizes disagree with the assembler')
         output.write_bytes(linked[:size])
