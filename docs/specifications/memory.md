@@ -48,7 +48,7 @@ Notes:
 
 ### Current stack and interrupt context
 
-- The build reserves 256 B at `7F00h`–`7FFFh`; no worst-case stack high-water measurement is recorded in the repository yet. This reserve is an allocation, not proof of sufficiency.
+- The build reserves 256 B at `7F00h`–`7FFFh`; the measured high-water mark for the replayed cold boot, room 21 → 5 transfer, repeated hanging and guard encounter is 28 B (`SP = 7FE4h`), leaving 228 B above the reserve floor, with steady return `SP = 8000h` ([M0-AUD03](../audits/M0-AUD03-stack-high-water.md)). The reserve is an allocation confirmed for those measured paths, not a proof for unexecuted paths.
 - `world_load_mask` clears the coverage mask by temporarily moving `SP` to the end of the mask (`world_mask + 8192`), then restoring it; `world_stage_room` disables interrupts while staging the room. The stack relocation is therefore only safe while interrupts are disabled and no call is active; this must remain an explicit invariant.
 - FDD room staging and overlay loading occur only at room transitions, with interrupts disabled during staging; game control returns only after background, coverage, objects and overlay are ready.
 
