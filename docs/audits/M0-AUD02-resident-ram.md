@@ -16,12 +16,12 @@
 | 0100–3281 | 12,673 | Cylinder 1 replaces boot stub and source stage after relocation; stays resident, breakdown below |
 | 3281–3C7C | 2,555 | Growth only; 13 × 1,024 bytes loaded from 0100 end at 3500, so 639 bytes here are also sector padding, not persistent initial values |
 | 3C7C–3D00 | 132 | Guard, gate, loose floor, plate, flask, spike and patch state; initialize on attempt reset, retain across rooms |
-| 3D00–5D00 | 8,192 | Room RLE staging until background drawn, then clear and decode coverage for clipping until next load |
+| 3D00–5D00 | 8,192 | Clear and decode coverage from scratch; retain for clipping and gate updates until next load |
 | 5D00–5D40 | 64 | dirty_now: reset bounds for current pose |
 | 5D40–5D80 | 64 | dirty_previous: retain prior bounds through next commit; reset on room change |
 | 5D80–5DC0 | 64 | copy_spans: rebuild from bounds before copying |
 | 5DC0–5F00 | 320 | No named consumer in this layout; still reserved by WORLD |
-| 5F00–7F00 | 8,192 | Composition strip, two planes; prepare before drawing, consume through commit |
+| 5F00–7F00 | 8,192 | Stage room art through coverage decode, then prepare the two-plane composition strip and consume through commit |
 | 7F00–8000 | 256 | Normal stack grows from 8000, calls and IRQs throughout; [28 bytes observed](M0-AUD03-stack-high-water.md), not a maximum |
 | 8000–10000 | 32,768 | Physical VRAM, repainted on room entry and updated per commit; display persists under CPU mapping |
 
