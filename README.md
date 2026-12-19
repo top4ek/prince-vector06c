@@ -87,6 +87,20 @@ xvfb-run -a python -m tools.replay \
 See [docs/replay.md](docs/replay.md) for the scenario schema, staging contract and artifact
 options. The cold-start regression above runs through this same module.
 
+After building, run `xvfb-run -a python -m tools.profile_world > build/world.json`
+for the stock disk's cold Right replay, staged 21 → 5 jump and guard encounter.
+Inputs are `[retrace, scancode, down]`; samples are `[cc, frameNum, pc]`.
+`states` records `[world_state, life, foot_x]`. Input latency is the first retrace
+that differs from a matched no-key run (24-frame window). The guard run includes
+Ctrl+Down restart. Only the two staged starts use reset-coordinate overrides.
+Transitions span successive pose starts; IRQ spans vector 38h through return,
+halt covers the wait path to vector entry, and loop includes beam setup beyond
+the guard. `held` means unchanged pixels; `missed` means a late scheduled commit.
+Visible intervals `[start, duration]` use borderless frame changes outside loads.
+Inspect adjacent frames for attribution: an object can change independently of the hero.
+Cycle costs include banking and drawing. Margin subtracts active work (including IRQ
+and loop) and the 208-line guard from the scheduled retraces. Negative means over budget.
+
 ## Edit the artwork
 
 Edit the PNGs in [`assets/`](assets/) and rebuild to repack the room layers, sprites, and gates.
