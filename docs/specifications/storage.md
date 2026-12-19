@@ -12,14 +12,18 @@ Audited tree: commit `75dc771`, tracked `prince.fdd` SHA-256 `8038af044bef9fd2ac
 
 The image is a raw boot disk with no filesystem: 80 cylinders × 2 sides × 5 sectors × 1,024 B = 819,200 B. Sector addressing is one-based (`1..5`), sides are interleaved within a cylinder, and the whole cylinder is 10,240 B. The build writes the system descriptor/boot area at cylinder 0, the game code from cylinder 1, EDD preload from cylinder 4, and room data from cylinder 18.
 
-| Region | Cylinders | Capacity (B) | Stored / occupied (B) | Unused in region (B) | Contents |
+| Region | Cylinders | Capacity (B) | Allocated sectors (B) | Outside transfers (B) | Contents |
 |---|---:|---:|---:|---:|---|
-| Boot/system | 0 | 10,240 | 415 non-zero bytes (offset 0–414) | 9,825 | Vector system descriptor, boot stub and resident-loader stage |
-| Game code reservation | 1–3 | 30,720 | 12,673 (ROM from cylinder 1 offset 10,240; ends at byte 22,913) | 18,047 | Resident executable; cylinders 1–3 are reserved by `OVERLAY_CYLINDERS = 3` |
+| Boot/system | 0 | 10,240 | 1,024 | 9,216 | First sector includes the descriptor, stub, resident loader and padding |
+| Game code reservation | 1–3 | 30,720 | 13,312 | 17,408 | 12,673 ROM bytes starting at offset 10,240, then 639 B sector padding |
 | EDD preload reservation | 4–17 | 143,360 | 131,072 generated preload (4 × 32 KiB banks) | 12,288 | Entire EDD stream written from cylinder 4; tail before room area is zero |
 | Room data | 18–41 | 245,760 | 145 sectors = 148,480 (background/coverage + overlays) | 97,280 | One 10-sector cylinder per room, room N at cylinder `18 + N - 1` |
 | Unallocated | 42–79 | 389,120 | 0 | 389,120 | Zero; not yet assigned |
-| **Total** | **80** | **819,200** | **262,640 stored/occupied** | **556,560 unused** | One disk |
+| **Total** | **80** | **819,200** | **293,888 (287 sectors)** | **525,312** | One disk |
+
+The [disk audit](../audits/M0-AUD05-disk.md) separates payload, sector padding and reserved slack.
+Run `python -m tools.build` for per-cylinder payload/transfer counts and
+`python -m unittest tests.test_disk_layout` for malformed records and reservation boundaries.
 
 Unused bytes inside reserved regions are not automatically allocatable: changing boot/code/EDD/room boundaries requires a documented layout revision and build checks. The 38 unallocated cylinders are the main physical headroom.
 
@@ -29,7 +33,7 @@ Each room record generated into `build/scene.inc` carries `(sectors, cylinder, e
 
 - `sectors` — sector count for the room's background RLE stream plus coverage mask, rounded up to 1 KiB; values in the current disk are 4–5 sectors (background+coverage sizes 3,231–5,053 B).
 - `extra` — sector count for the room's optional overlay, rounded up to 1 KiB; 19 of 24 rooms use an overlay, totalling **32 overlay sectors** (32,768 B).
-- total used per room ranges from 4 to 9 sectors; room 5 is the largest at 9 sectors (5 background/coverage + 4 overlay), 3,590 nonzero overlay bytes.
+- total used per room ranges from 4 to 9 sectors; room 5 is the largest at 9 sectors (5 background/coverage + 4 overlay), with 3,591 overlay bytes before sector padding.
 - Every room fits its 10-sector cylinder; `tools/build.py` checks both room staging capacity (`WORLD_STAGE_BYTES = 0x2000 = 8,192 B` for staged background/coverage) and the per-room cylinder limit (`(sectors + extra) * 1024 <= 10,240`).
 
 The room cylinder layout is background RLE, coverage mask, then overlay code and patch data padded to sector boundaries. The shared overlay slot itself is reserved in EDD bank `E3` (`EF00h`–`FEFFh`, 4,096 B); it is filled at room entry from the room cylinder, not preloaded per room.
