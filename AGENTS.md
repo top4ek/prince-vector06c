@@ -18,3 +18,16 @@
 - **Gameplay bug, input, collision, animation, or visual regression:** open [Vector emulator reproduction](docs/agent-skills/vector-emulator-repro/SKILL.md).
 - **ROM, EDD, FDD, or rendering cadence:** open [Vector budget check](docs/agent-skills/vector-budget-check/SKILL.md).
 - **Editable PNGs, palette indices, or foreground masks:** open [Vector graphics pipeline](docs/agent-skills/vector-graphics-pipeline/SKILL.md).
+
+## Vector-06C tools and hardware
+
+Use the repository copies below. No global skill installation is required.
+
+- **Assembler, listing, ROM or disk startup:** [Toolchain](docs/agent-skills/vector-toolchain/SKILL.md).
+- **IPC, breakpoints, input replay or frame capture:** [Emulator debugging](docs/agent-skills/vector-emulator-debug/SKILL.md).
+- **Instruction selection, flags or hot loops:** [8080 optimization](docs/agent-skills/vector-8080-optimization/SKILL.md).
+- **Address mapping, stack or EDD windows:** [Memory](docs/agent-skills/vector-memory/SKILL.md).
+- **Cycles, input latency or visible deadlines:** [Performance](docs/agent-skills/vector-performance/SKILL.md).
+- **Bitplanes, raster timing or compositing:** [Rendering](docs/agent-skills/vector-rendering/SKILL.md).
+- **Disk layout, overlays or compression:** [FDD](docs/agent-skills/vector-fdd/SKILL.md).
+- **VI53 effects or AY music:** [Audio](docs/agent-skills/vector-audio/SKILL.md).
