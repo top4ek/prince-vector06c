@@ -5,16 +5,6 @@ The current playable image, [`prince.fdd`](prince.fdd), includes all 24 rooms fr
 Levels 2 and later are not included.
 Gameplay and visuals are still being refined. See the [full-game specification](docs/specification.md), [roadmap](docs/roadmap.md), [Level 1 acceptance criteria](docs/acceptance/level-1.md) and [open issues](https://github.com/top4ek/prince-vector06c/issues).
 
-## Choosing the next ticket
-
-Run `python -m tools.next_issue` with an authenticated GitHub CLI. This reads GitHub without claiming work.
-It checks native blockers and local `#123` references under `### Dependencies` (or `None.`), not mentions elsewhere.
-Assigned tickets, open closing PRs (including drafts), tracking/umbrella, gate/manual gate and in-progress labels exclude work.
-Lowest milestone number (`M0`, `M1`, …) wins, then lowest priority label (`P0`, `priority: P1`, …),
-then lowest issue number. Missing or unrecognized ranks sort last within their group.
-An empty queue reports exclusions. API errors, unresolved blockers or truncated nested lists stop selection;
-do not treat that as an empty queue. Run `python -m unittest tests.test_next_issue` offline.
-
 ## Build and run
 
 You need Python 3, Pillow (`python -m pip install Pillow`), and `v6asm`.
