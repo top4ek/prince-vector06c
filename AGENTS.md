@@ -17,3 +17,4 @@
 
 - **Gameplay bug, input, collision, animation, or visual regression:** open [Vector emulator reproduction](docs/agent-skills/vector-emulator-repro/SKILL.md).
 - **ROM, EDD, FDD, or rendering cadence:** open [Vector budget check](docs/agent-skills/vector-budget-check/SKILL.md).
+- **Editable PNGs, palette indices, or foreground masks:** open [Vector graphics pipeline](docs/agent-skills/vector-graphics-pipeline/SKILL.md).
