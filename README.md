@@ -71,6 +71,22 @@ The first scenario holds **→** from a cold boot and checks the starting platfo
 The second covers the careful approach, foot probe, deliberate step off, and jumps from the edge.
 Run the other modules in [`tests/`](tests/) the same way: `python -m tests.<module_name>`.
 
+### Deterministic replay and capture
+
+[`tools/replay.py`](tools/replay.py) is the shared replay driver for timed real-key input,
+per-retrace visible frames, optional VRAM plane snapshots and read-only listing-symbol state.
+It records image/ROM/listing hashes, emulator version, scenario/commands and input edges in a
+deterministic JSON report, with an initial-state-only staging hook and no game edits:
+
+```sh
+xvfb-run -a python -m tools.replay \
+  --scenario tests/scenarios/cold_start_right.json \
+  --output build/replay.json
+```
+
+See [docs/replay.md](docs/replay.md) for the scenario schema, staging contract and artifact
+options. The cold-start regression above runs through this same module.
+
 ## Edit the artwork
 
 Edit the PNGs in [`assets/`](assets/) and rebuild to repack the room layers, sprites, and gates.
