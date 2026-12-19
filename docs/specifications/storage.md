@@ -89,6 +89,8 @@ The startup EDD stream must contain exactly the banks/slots declared by generate
 ### STOR-07 — Compression evaluated before extra disks
 Before introducing a second disk or increasing storage devices, evaluate LZU5 or an already used project compression path on representative current and planned assets (room background/coverage, room overlays, EDD phase/preload groups and future level/theme groups). The evaluation must measure compressed size, decompression-block independence for the 32 KiB EDD window, decoder RAM/ROM footprint, byte-exact round-trip and emulator decompression cycles; it must state whether the result fits the room-pause budget and whether it is actually needed. A measured negative result is a valid outcome and must be recorded; it is not permission to change the disk layout.
 
+[M0-RES07 decision](../audits/M0-RES07-storage-decision.md): retain the current Level 1 transfers. Independent LZU5 groups reduce sector counts but miss both the room-pause and projected campaign capacity targets.
+
 ### STOR-08 — Capacity accounting and future content
 Every storage-affecting change must report per-region used/available bytes and sectors, EDD banks, room cylinder occupancy and unallocated space, and distinguish reserved slack from truly unallocated cylinders. Future campaign/level content must be projected from measured asset sizes and either fit the single-disk/EDD budget or trigger STOR-07/algorithm evaluation and explicit owner approval. Do not count the shared 4 KiB overlay slot as simultaneous per-room capacity or count unverified upper-EDD bytes.
 
