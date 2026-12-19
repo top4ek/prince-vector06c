@@ -31,7 +31,7 @@ Within the 512 B dirty workspace, current labels use 192 B: `dirty_now` (64 B), 
 
 ### Current EDD usage
 
-Physical EDD is 256 KiB, addressed as eight nominal 32 KiB banks. Current code preloads and uses only four banks (`E0`–`E3`); the upper four banks (`E4`–`E7`, 128 KiB) are uncounted and unverified. The preload stream stored on disk is 131,072 B.
+One 256 KiB EDD provides four ordinary 32 KiB windows and four stack-only 32 KiB windows on the audited emulator. The current disk initializes only `E0`–`E3` (131,072 B). The [window decision](#m0-res05--edd-window-decision) separates device capacity from product headroom.
 
 | Bank | Contents (current default world build) | Used bytes | Free bytes |
 |---|---|---:|---:|
@@ -65,6 +65,27 @@ The 256 B stack reserve is a budget until measured. Representative and worst-cas
 
 ### MEM-04 — EDD mapping contract and interrupt safety
 Each EDD bank switch must be traced to an owner scope. Routines must restore the mapping expected by their caller and by the main render path before returning; code executing from an EDD bank must not unmap itself or be unmapped by an interrupt. The retrace handler must not depend on the caller's selected bank or change it without restoring it. Every switch and every execute-from-EDD/data-read path used by gameplay must be included in the timing budget.
+
+#### M0-RES05 — EDD window decision
+
+On v6emul `1.1.0.r0.g5db448a`, stock timing, one EDD, accept **131,072 B ordinary** and **131,072 B for interrupt-disabled stack transfers only**. These are disjoint halves of four pages, not eight ordinary banks. Physical hardware remains unverified. Addresses, selectors and tags below are hexadecimal; the tag is the first word of each window.
+
+| Window | Page | Port 10h | CPU range | Tag | Accepted access | Word round trip (cc) | Six-byte call (cc) |
+|---|---:|---|---|---|---|---:|---|
+| E0 | 0 | E0 | 8000–FFFF | A050 | Ordinary | 76 | 100 direct / 220 copied |
+| E1 | 1 | E1 | 8000–FFFF | A151 | Ordinary | 76 | 100 direct / 220 copied |
+| E2 | 2 | E2 | 8000–FFFF | A252 | Ordinary | 76 | 100 direct / 220 copied |
+| E3 | 3 | E3 | 8000–FFFF | A353 | Ordinary | 76 | 100 direct / 220 copied |
+| E4 | 0 | 10 | 0000–7FFF | A454 | Stack, DI only | 88 | 220 copied only |
+| E5 | 1 | 14 | 0000–7FFF | A555 | Stack, DI only | 88 | 220 copied only |
+| E6 | 2 | 18 | 0000–7FFF | A656 | Stack, DI only | 88 | 220 copied only |
+| E7 | 3 | 1C | 0000–7FFF | A757 | Stack, DI only | 88 | 220 copied only |
+
+- [Independence](../audits/M0-AUD07-edd-windows.md): five words per window survived reverse and shuffled reads (80/80), including both ends. No alias in 28 pairs; all other device bytes unchanged. This samples address lines, not an exhaustive hardware test.
+- [Interrupts](../audits/M0-AUD08-edd-irq.md): from mapping 00 and SP 8000, select/restore cost 20/16 cc. SHLD/LHLD cost 20/20; PUSH/POP cost 16/12 plus 24 for SP changes. DI and EI cost 4 each outside the totals. Ordinary data survived retrace. **Exclude interruptible stack access**: despite correct reads, IRQ saves changed 3FFC–3FFF on every stack page. Disable interrupts before selection, make no calls, restore mapping and real SP before restoring interrupt policy.
+- [Execution](../audits/M0-AUD09-edd-execution.md): under DI, all twelve calls returned correctly. **Exclude direct execution from E4–E7**: fetch at 4000 followed RAM. Copy first, restore, then call. The six-byte copy needs a separate live RAM destination; the probe's 5000 overlaps the WORLD mask. Neither the leaf costs nor the data IRQ test qualify interruptible execution or long transfers.
+
+[Current ownership](../audits/M0-AUD06-edd.md) remains 115,839 B allocated plus 15,233 B fragmented tails (largest 7,424 B in E1). E4–E7 have no product owner or initialization; treat contents as undefined at boot and restart. Require an explicit writer, lifetime and measured interrupt-off interval before assigning data. Credit **zero additional product RAM, executable space, disk savings or preload** to the [campaign projection](../audits/M0-AUD12-capacity.md).
 
 ### MEM-05 — Full 256 KiB EDD verification before use
 Before any upper-half EDD capacity (banks `E4`–`E7`, 128 KiB) is counted as available, its access mechanism must be verified for all banks: distinct read/write data, no unintended mirroring, retention across switches, bank-select cost, data-read cost, instruction-execution behavior and interrupt compatibility. Emulator results must be recorded with method and version; physical hardware remains unverified until tested. If a bank or mode is not proven, it remains uncounted and unavailable for planning headroom.
