@@ -9,6 +9,8 @@ from pathlib import Path
 
 import msgpack
 
+from tests.room_entry import enter_room_5
+
 
 def run(port):
     deadline = time.monotonic() + 5
@@ -36,8 +38,6 @@ def run(port):
         listing = Path('build/prototype.lst').read_text()
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):', listing, re.M | re.I)}
-        room21 = int(re.search(r'walk_room_21:\s*\n([0-9a-f]{4})', listing, re.I)[1], 16)
-        room5 = int(re.search(r'walk_room_5:\s*\n([0-9a-f]{4})', listing, re.I)[1], 16)
 
         def write(name, *data):
             cmd(42, addr=labels[name], data=data)
@@ -60,33 +60,7 @@ def run(port):
         cmd(6)
         frames(400)
         try:
-            write('walk_room', room21 & 255, room21 >> 8)
-            write('world_row', 0)
-            write('world_band_base', 181)
-            write('placement_dx', (235 - 159) % 256)
-            write('walk_direction', 4)
-            frames(12)
-            cmd(47, scancode=39, action=1)
-            for _ in range(60):
-                frames(1)
-                if read('world_state')[0] == 2:
-                    break
-            cmd(47, scancode=38, action=1)
-            frames(4)
-            cmd(47, scancode=38, action=0)
-            for _ in range(180):
-                frames(1)
-                if int.from_bytes(read('walk_room', 2), 'little') == room5:
-                    break
-            else:
-                raise AssertionError('Prince did not enter room 5')
-            cmd(47, scancode=39, action=0)
-            for _ in range(120):
-                frames(1)
-                if read('world_state')[0] == 0:
-                    break
-            assert read('world_life')[0] == 3, 'the doorway crossing fell to death'
-            frames(30)
+            enter_room_5(cmd, frames, labels, listing)
             bottle = flask_pixels()
             # The flask region only uses background tones in the old ROM.
             assert len(bottle) >= 4, f'flask is not a three-color sprite: {bottle}'

@@ -1,17 +1,12 @@
-; Only cold room art is streamed across a doorway. The game, tile map,
-; sprites and object state remain resident. Reuse composition RAM for the
-; compressed transfer; the renderer resets it after decoding.
+; Stage art in composition RAM and read room code and object graphics
+; directly into the shared EDD slot. No disk reads during animation.
 world_stage_room:
     di
     lhld walk_room
-    lxi d,6
+    lxi d,world_rec_sectors
     dad d
     mov b,m
-    mov a,m
     inx h
-    cpi 0e0h
-    jnc world_stage_from_edd
-    mov b,a
     mov c,m
     ; The preload left the drive selected and the controller's track
     ; register valid. Seek directly instead of restoring to track zero.
@@ -24,53 +19,35 @@ world_stage_room:
     mov a,c
     push b
     call fdd_seek
-    lxi h,scratch
-world_read_room_sector:
-    call fdd_read
     pop b
-    dcr b
-    jz world_room_loaded
-    push b
-    call fdd_next
-    jmp world_read_room_sector
-
-world_stage_from_edd:
-    out 10h
-    mov e,m
-    inx h
-    mov d,m
-    inx h
-    push d
-    mov e,m
-    inx h
-    mov d,m
-    inx h
-    mov c,m
-    inx h
-    mov b,m
-    mov h,b
-    mov l,c
-    dad d
-    mov b,h
-    mov c,l
-    pop h
-    lxi d,scratch
-world_stage_copy_byte:
+    lxi h,scratch
+    call world_read_room_sector
+    lhld walk_room
+    lxi b,world_rec_overlay
+    dad b
     mov a,m
-    stax d
-    inx h
-    inx d
-    dcx b
-    mov a,b
-    ora c
-    jnz world_stage_copy_byte
+    ora a
+    jz world_room_loaded
+    mov b,a
+    call fdd_next
+    mvi a,world_overlay_bank
+    out 10h
+    lxi h,world_overlay
+    call world_read_room_sector
     xra a
     out 10h
-    lxi d,scratch
-    ret
 world_room_loaded:
     lxi d,scratch
     ret
+world_read_room_sector:
+    push b
+    call fdd_read
+    pop b
+    dcr b
+    rz
+    call fdd_next
+    jmp world_read_room_sector
+
 
 world_load_mask:
     ; Room staging disabled interrupts. Save SP in HL and clear the mask

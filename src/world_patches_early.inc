@@ -1,5 +1,4 @@
 ; Patch state and tiny selector helpers placed in alignment padding.
-world_patch_bank: .db 0
 world_patch_version: .db 0
 world_patch_kind: .db 0
 world_patch_width: .db 0

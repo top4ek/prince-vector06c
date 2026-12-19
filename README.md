@@ -23,7 +23,7 @@ Mount it in drive A and boot from disk.
 Once the boot ROM finishes reading, start the program from RAM using Reset + Block (F12 in `v6emul`).
 In `v6emul`, use `-fdd prince.fdd --fdd-autoboot`, then `RESTART`; do not pass `-rom`.
 The current build uses four 32 KiB windows on a single EDD device.
-Leave the disk mounted: room graphics may be loaded when changing screens.
+Leave the disk mounted: entering a room loads its graphics and, where needed, its object drawing code and animation data.
 Changing stories within a room does not require a disk read.
 
 ### Controls
@@ -127,5 +127,6 @@ The profiling flags in `tools.build` select their own media.
 Boot disks are raw images without a filesystem.
 Cylinder 0 holds the system record and resident loader, cylinder 1 starts the game code, and cylinder 4 starts the EDD preload.
 Room graphics for `prince.fdd` start at cylinder 18 and use compact streams for two bitplanes.
+Each room has one cylinder. After the background and mask, the next sector starts the room's object overlay. It replaces the previous room's overlay in a shared 4 KiB EDD slot.
 The probes contain only the code and EDD preload.
 See the [LZU5 measurements](docs/ROM-COMPRESSION.md) for the earlier single-ROM size investigation.

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import msgpack
 
+from tests.room_entry import enter_room_5
+
 
 def run(proc, port):
     deadline = time.monotonic() + 5
@@ -27,8 +29,6 @@ def run(proc, port):
         labels = {name: int(addr, 16) for addr, name in re.findall(
             r'^([0-9a-f]{4})\s+(?:[0-9a-f]{2}\s+)+[^\n]*?\b(\w+):',
             listing, re.M | re.I)}
-        room5 = int(re.search(r'walk_room_5:\s*\n([0-9a-f]{4})',
-                              listing, re.I)[1], 16)
 
         def cmd(number, **data):
             payload = msgpack.packb({'cmd': number, 'data': data})
@@ -79,15 +79,12 @@ def run(proc, port):
         cmd(6)
         frames(400)
         try:
-            # Initial staging on room 5's visible floor, before the gate.
-            write('walk_room', [room5 & 255, room5 >> 8])
-            write('world_row', [0])
-            write('world_band_base', [181])
+            enter_room_5(cmd, frames, labels, listing)
             write('placement_dx', [(50 - 159) % 256])
             write('walk_direction', [4])
             frames(12)
             assert room() == 5, 'staging did not enter room 5'
-            frames(50)
+            frames(600)  # Let the gate close after landing on its opener.
             closed = gate_pixels()
             hold_until(39, lambda: x() >= 112)
             frames(100)

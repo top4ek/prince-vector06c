@@ -31,59 +31,25 @@ world_invalidate_patch:
     ret
 
 world_draw_objects:
-    call world_room_index
-    lxi h,world_patch_index
-    call world_index
-    mvi a,world_tables_edd
-    out 10h
-    mov c,m
-    inx h
+    lhld walk_room
+    lxi d,world_rec_overlay
+    dad d
     mov a,m
-    sub c
-    jz world_patches_done
-    mov b,a
-    mov a,c
-    lxi h,world_patch_shown
-    call world_index
-    xchg
-    mov l,c
-    mvi h,0
-    dad h
-    dad h
-    push b
-    lxi b,world_patch_table
-    dad b
-    pop b
-world_patch_entry:
-    push b
-    push d
-    push h
-    call world_draw_patch_entry
-    pop h
-    pop d
-    pop b
-    dcr b
-    jz world_patches_done
-    inx d
-    inx h
-    inx h
-    inx h
-    inx h
-    mvi a,world_tables_edd
+    ora a
+    rz
+    lxi d,world_patch_shown
+    mvi a,world_overlay_bank
     out 10h
-    jmp world_patch_entry
-world_patches_done:
+    call world_overlay
     xra a
     out 10h
     ret
 
-; HL -> table row. Store the selected frame in the shown cache and skip
-; straight to that frame. B = frame index on entry to the stream code.
+; Overlay passes A = selector, HL = stream and DE = shown-frame cache.
+; Restore the overlay mapping before returning to its next instruction.
 world_draw_patch_entry:
-    mov a,m                 ; selector
-    inx h
-    push h                  ; -> bank byte
-    push d                  ; -> shown cache
+    push h
+    push d
     call world_patch_frame  ; A = frame
     mov b,a
     pop d
@@ -94,16 +60,12 @@ world_draw_patch_entry:
     mov a,b
     stax d
     sta world_patch_current
-    mov a,m                 ; EDD bank
-    sta world_patch_bank
-    mov c,a
-    inx h
-    mov e,m
-    inx h
-    mov h,m
-    mov l,e                 ; HL = asset address
-    mov a,c
+    push d
+    call world_patch_asset
+    pop d
+    mvi a,world_overlay_bank
     out 10h
+    ret
 world_patch_asset:
     shld world_patch_base
     mov a,m
@@ -202,7 +164,7 @@ world_patch_fill:
     inr l
     dcr b
     jnz world_patch_fill
-    lda world_patch_bank
+    mvi a,world_overlay_bank
     out 10h                 ; EDD visible again
     xchg
     lda world_patch_run
@@ -247,7 +209,7 @@ world_patch_store_page:
     mov d,m
     lhld world_patch_base
     dad d
-    lda world_patch_bank
+    mvi a,world_overlay_bank
     out 10h                 ; map the asset bank holding the trailer
     mov a,m                 ; neighbour selector
     inx h                   ; -> per-P-frame correction offsets

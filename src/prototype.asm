@@ -33,8 +33,9 @@ world_mask = dirty_now - world_mask_size
 world_rec_tiles = 0
 world_rec_left = 2
 world_rec_right = 4
-world_rec_bank = 6
-world_rec_asset = 7
+world_rec_sectors = 6
+world_rec_cylinder = 7
+world_rec_overlay = 8
 world_rec_rle = 9
 world_rec_coverage = 11
 world_rec_exit = 13
@@ -3868,3 +3869,7 @@ load_bank: .db 0
     .include "world_objects.inc"
 .endif
 program_end:
+.if WORLD
+    ; Linked for resident call targets, split onto room cylinders by the build.
+    .include "../build/room_code.inc"
+.endif

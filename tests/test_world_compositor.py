@@ -17,6 +17,8 @@ from pathlib import Path
 
 import msgpack
 
+from tests.room_entry import enter_room_5
+
 
 def check_generated_overlaps():
     """The overlap strips must come from patch geometry, masks and state maps."""
@@ -140,11 +142,6 @@ def run(proc, port):
         def write(name, values):
             cmd(42, addr=symbol(name), data=list(values))
 
-        def room(number):
-            match = re.search(rf'walk_room_{number}:\s*\n([0-9a-f]{{4}})',
-                              listing, re.I)
-            return int(match[1], 16)
-
         def frame():
             reply = cmd(-3)
             assert (reply['width'], reply['height']) == (512, 256)
@@ -171,13 +168,10 @@ def run(proc, port):
         cmd(6)
         frames(400)
         try:
-            # Stage the start of room 5 on its upper story.
-            write('walk_room', [room(5) & 255, room(5) >> 8])
-            write('world_row', [0])
-            write('world_band_base', [181])
+            enter_room_5(cmd, frames, labels, listing)
             place(50)
             write('walk_direction', [4])
-            frames(20)
+            frames(600)  # Let the gate close after landing on its opener.
             base = frame()
 
             # Pixels outside the overlapping gate/plate columns belong to

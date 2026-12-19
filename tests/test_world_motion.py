@@ -25,6 +25,8 @@ from pathlib import Path
 
 import msgpack
 
+from tests.room_entry import restart_at
+
 LEFT, UP, RIGHT, DOWN = 37, 38, 39, 40
 LEFT_DIR, RIGHT_DIR = 1, 4
 CROUCH = 10
@@ -115,16 +117,18 @@ def _check(proc, port):
             return read_at(read_word('walk_room') + 18, 1)[0]
 
         def stage(number, xpos, row, direction):
-            write('walk_room', (symbol('walk_room_%d' % number) & 255,
-                                symbol('walk_room_%d' % number) >> 8))
-            write('world_row', (row,))
-            write('world_band_base',
-                  (read_at(symbol('world_band_table') + row, 1)[0],))
-            write('placement_dx', ((xpos - 159) % 256,))
-            write('walk_direction', (direction,))
-            frames(30)
+            restart_at(cmd, frames, listing, symbol(f'walk_room_{number}'), row, xpos, direction)
             assert room() == number, (room(), number)
             assert x_position() == xpos, (x_position(), xpos)
+
+        def stage_drop(number, safe_x, safe_row, x):
+            # Load the room on solid ground before placing the actor over
+            # the shaft. A mid-air level start has its own scripted drift.
+            stage(number, safe_x, safe_row, RIGHT_DIR)
+            write('world_row', (0,))
+            write('world_band_base', (read_at(symbol('world_band_table'), 1)[0],))
+            write('placement_dx', ((x - 159) % 256,))
+            frames(30)
 
         def wait_state(states, limit=180):
             for _ in range(limit):
@@ -231,7 +235,8 @@ def _check(proc, port):
             settle()
 
             # --- M2: a running jump resumes the run without the startup.
-            stage(3, 60, 1, RIGHT_DIR)
+            # Use the unguarded corridor so the landing cannot start combat.
+            stage(2, 60, 1, RIGHT_DIR)
             key(RIGHT)
             try:
                 wait_state((2,), limit=40)   # running
@@ -251,7 +256,7 @@ def _check(proc, port):
             settle()
 
             # --- M2: the opposite key in the air does not flip the facing.
-            stage(3, 60, 1, RIGHT_DIR)
+            stage(2, 60, 1, RIGHT_DIR)
             key(RIGHT)
             try:
                 wait_state((2,), limit=40)
@@ -270,7 +275,7 @@ def _check(proc, port):
             settle()
 
             # --- M3: two stories hurt; the fall starts at the top story.
-            stage(11, 110, 0, RIGHT_DIR)
+            stage_drop(11, 110, 2, 110)
             for _ in range(240):
                 frames(1)
                 if read('world_state') == 0:
@@ -286,7 +291,7 @@ def _check(proc, port):
             # link drops into room 11 and the landing is five stories down.
             life_before = read('world_life')
             assert life_before > 0
-            stage(8, 130, 0, RIGHT_DIR)
+            stage_drop(8, 190, 0, 130)
             died = False
             for _ in range(400):
                 frames(1)
@@ -299,7 +304,8 @@ def _check(proc, port):
             assert read('world_kid_combat') == DEAD, 'no death pose after the fall'
 
             # --- M3: falling onto active spikes kills at full health.
-            stage(6, 101, 0, RIGHT_DIR)
+            stage_drop(6, 68, 0, 101)
+            assert read('world_life') == 3, 'spike fall did not start at full health'
             died = False
             for _ in range(300):
                 frames(1)

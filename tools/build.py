@@ -26,7 +26,7 @@ OVERLAY_CYLINDERS = 3  # Code reservation; EDD banks start immediately after it.
 ROOM_CYLINDER = 18     # Code and all four 32 KiB EDD windows end before here.
 WORLD_BACKGROUND_BYTES = 0x2000
 WORLD_SCRATCH = 0x5f00
-WORLD_OBJECT_BYTES = 176
+WORLD_OBJECT_BYTES = 132
 WORLD_STAGE_BYTES = 0x7f00 - WORLD_SCRATCH  # Leave 256 bytes for the stack.
 WALK_BLOCKED = (4, 7, 9, 12, 13, 18, 20)
 WALK_BACKGROUND_BYTES = 0x1800
@@ -822,12 +822,6 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             if walk_rooms:
                 sources.extend((room, background + coverage)
                                for room, (background, coverage) in room_backgrounds.items())
-            if world:
-                level_data, room_assets, patches = world
-                patches, overlaps = _prepare_world_overlaps(level_data, room_assets, patches)
-                world = level_data, room_assets, patches
-                sources.extend((key, patch) for key, patch in patches.items())
-                patch_addresses = {}
             # Fill the tightest available window tail with each asset,
             # largest first. Phase slots stay page-aligned and untouched.
             ends = [0] * 4
@@ -865,11 +859,9 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                                   f'    .db {0xe0 + bank}',
                                   f'    .dw {0x8000 + used},{len(background)},{len(coverage)}'))
                     scene.append(f'    .db {exit_x}')
-                if world and isinstance(name, tuple):
-                    patch_addresses[name] = 0xe0 + bank, 0x8000 + used
                 print(f'EDD source {name}: window {bank}, {0x8000 + used:04X}h, {len(blob)} bytes')
             if world:
-                scene.extend(_world_metadata(*world, patch_addresses, overlaps, disk, ends))
+                scene.extend(_world_metadata(*world, disk, ends))
                 print(f'EDD free bytes by window: {[0x8000 - end for end in ends]}')
         scene.append(f'preload_banks = {len(disk) // 0x8000}')
         if walk_rooms or world:
@@ -1182,7 +1174,7 @@ def _prepare_world_overlaps(level, assets, patches):
     return decorated, descriptors
 
 
-def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, ends):
+def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
     def place(blob):
         bank = max((i for i, end in enumerate(ends) if end + len(blob) <= 0x8000),
                    key=ends.__getitem__, default=None)
@@ -1221,8 +1213,13 @@ def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, end
         for p in flasks
     ]
     sword = level.sword
+    rooms = {number: [] for number in level.rooms}
+    for key, patch in sorted(patches.items()):
+        selector = _world_patch_selector(key, patch, level, gates, loose, plates, spikes)
+        rooms[key[0]].append((selector, patch))
+    shown = max(map(len, rooms.values()))
     object_bytes = (48 + 3 * len(gates) + len(loose) + 2 * len(plates) + len(flasks)
-                    + 2 * len(spikes) + len(patches))
+                    + 2 * len(spikes) + shown)
     if object_bytes > WORLD_OBJECT_BYTES:
         raise SystemExit(f'World object state needs {object_bytes} bytes; only {WORLD_OBJECT_BYTES} reserved')
     result = [
@@ -1241,7 +1238,7 @@ def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, end
         f'world_plate_count = {len(plates)}',
         f'world_spike_count = {len(spikes)}',
         f'world_flask_count = {len(flasks)}',
-        f'world_patch_count = {len(patches)}',
+        f'world_patch_count = {shown}',
         'world_gate_tiles:', *(db(key) for key in gates), db((0,)),
         'world_loose_tiles:', *(db(key) for key in loose), db((0,)),
         'world_flask_tiles:', *(db((p.room, p.block)) for p in flasks), db((0,)),
@@ -1269,18 +1266,8 @@ def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, end
                               guard.row, 4 if guard.direction > 0 else 1, 3)))
     result.append(db((0,)))
 
-    # One bank for immutable room lookups. Adjacent index bytes delimit
-    # the room's four-byte entries and its slice of the shown-frame cache.
-    tables = bytearray(len(level.rooms) + 1)
-    patch_offset = len(tables)
-    for key, patch in sorted(patches.items()):
-        tables[key[0]] += 1
-        bank, address = patch_addresses[key]
-        selector = _world_patch_selector(key, patch, level, gates, loose, plates, spikes)
-        tables.extend((selector, bank, address & 255, address >> 8))
-    for number in range(1, patch_offset):
-        tables[number] += tables[number - 1]
-    overlap_offset = len(tables)
+    # Only cross-room lookups stay resident.
+    tables = bytearray()
     for _, offset in overlaps:
         tables.extend(offset.to_bytes(2, 'little'))
 
@@ -1303,20 +1290,24 @@ def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, end
     window, base = placement
     print(f'EDD room tables: window {window - 0xe0}, {base:04X}h, {len(tables)} bytes')
     result.extend((f'world_tables_edd = {window}',
-                   f'world_patch_index = {base}',
-                   f'world_patch_table = {base + patch_offset}',
-                   f'world_overlap_table = {base + overlap_offset}',
+                   f'world_overlap_table = {base}',
                    f'world_floor_spans = {base + span_offset}',
                    f'world_floor_span_index = {base + index_offset}'))
 
-    # Room art always has an FDD copy. Cache only after mandatory tables fit.
-    room_addresses = {}
-    for number in (1, 2, 3, 9, 6, 8):
-        asset = assets[number]
-        cached = place(asset.background + asset.coverage)
-        if cached is not None:
-            room_addresses[number] = cached
-    print(f'EDD room cache: {list(room_addresses)}')
+    # MVI A, LXI H, CALL and INX D per object, then one RET per room.
+    # Link with the resident code so calls resolve without a relocation pass.
+    for number, entries in rooms.items():
+        length = 9 * len(entries) + 1 if entries else 0
+        overlays[number] = length, b''.join(blob for _, blob in entries)
+    slot = max(length + len(blob) for length, blob in overlays.values())
+    slot += -slot % SECTOR_BYTES
+    placement = place(bytes(slot))
+    if placement is None:
+        raise SystemExit(f'Room overlay needs {slot} contiguous EDD bytes')
+    bank, base = placement
+    result.extend((f'world_overlay_bank = {bank}', f'world_overlay = {base}'))
+    print(f'EDD room overlay: window {bank - 0xe0}, {base:04X}h, {slot} bytes')
+    code = []
 
     for number, room in level.rooms.items():
         bg, mask = assets[number].background, assets[number].coverage
@@ -1324,7 +1315,17 @@ def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, end
         sectors = (size + SECTOR_BYTES - 1) // SECTOR_BYTES
         if sectors * SECTOR_BYTES > WORLD_STAGE_BYTES:
             raise SystemExit(f'Room {number} exceeds the staging area')
-        storage, address = room_addresses.get(number, (sectors, ROOM_CYLINDER + number - 1))
+        length, blob = overlays[number]
+        extra = (length + len(blob) + SECTOR_BYTES - 1) // SECTOR_BYTES
+        if (sectors + extra) * SECTOR_BYTES > CYLINDER_BYTES:
+            raise SystemExit(f'Room {number} exceeds its cylinder')
+        address = base + length
+        for selector, patch in rooms[number]:
+            code.extend((f'    mvi a,{selector}', f'    lxi h,{address}',
+                         '    call world_draw_patch_entry', '    inx d'))
+            address += len(patch)
+        if length:
+            code.append('    ret')
         exit_tile = next((door for door in room.exits if door.kind == 16), None)
         exit_x = 8 + 24 * (exit_tile.col + 1) - 4 if exit_tile else 0
         if exit_tile:
@@ -1332,9 +1333,10 @@ def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, end
         result.extend((
             f'{room_label(number)}:',
             f'    .dw level1_tiles + {(number - 1) * 30},{room_label(room.left)},{room_label(room.right)}',
-            db((storage,)), f'    .dw {address},{len(bg)},{len(mask)}',
+            db((sectors, ROOM_CYLINDER + number - 1, extra)), f'    .dw {len(bg)},{len(mask)}',
             db((exit_x,)), f'    .dw {room_label(room.up)},{room_label(room.down)}', db((number,)),
         ))
+    (BUILD / 'room_code.inc').write_text('\n'.join(code) + '\n    .dw program_end\n')
     return result
 
 
@@ -1467,7 +1469,9 @@ def build(parser, args, *, level=None):
                 art = level.room_assets()
                 patches = {key: patch for asset in art.values() for key, patch in asset.patches.items()
                            if level.rooms[key[0]].kind(key[1]) != 17}
-                world = level, art, patches
+                patches, overlaps = _prepare_world_overlaps(level, art, patches)
+                overlays = {}
+                world = level, art, patches, overlaps, overlays
                 walk_x = tile_origin + level.start.col * tile_width + tile_width // 2
                 # The original start column locates the feet, not the pose anchor.
                 walk_x += 8 if level.start.direction > 0 else -6
@@ -1527,6 +1531,20 @@ def build(parser, args, *, level=None):
     subprocess.run(['v6asm', '-l', '-I', str(BUILD), '-D', 'PROFILE=0', *placement, *position,
                     '-o', str(output), 'prototype.asm'], cwd=SRC, check=True)
     size = output.stat().st_size
+    rooms = []
+    if world:
+        linked = output.read_bytes()
+        size = int.from_bytes(linked[-2:], 'little') - 0x100
+        offset = size
+        for number, (length, blob) in overlays.items():
+            asset = world[1][number]
+            art_blob = asset.background + asset.coverage
+            code = linked[offset:offset + length]
+            offset += length
+            rooms.append((number, art_blob + bytes(-len(art_blob) % SECTOR_BYTES) + code + blob))
+        if offset != len(linked) - 2:
+            raise SystemExit('Room overlay instruction sizes disagree with the assembler')
+        output.write_bytes(linked[:size])
     reserved = (WORLD_BACKGROUND_BYTES + 512 + WORLD_OBJECT_BYTES if world else
                 WALK_BACKGROUND_BYTES + 256 if args.walk_probe else
                 1280 if args.hybrid_strike else 256)
@@ -1537,8 +1555,6 @@ def build(parser, args, *, level=None):
     if args.boot_disk:
         disk = PRINCE_FDD if world else BUILD / (
             'prince-walk.fdd' if args.walk_probe else 'prince-combat.fdd')
-        rooms = ((number, asset.background + asset.coverage)
-                 for number, asset in world[1].items()) if world else ()
         with PHASES_FDD.open('rb') as assets:
             write_boot_disk(disk, output.read_bytes(), assets.read(loaded), rooms)
         print(f'Boot disk: {disk.name} ({disk.stat().st_size} bytes)')
