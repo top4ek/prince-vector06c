@@ -827,7 +827,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                 patches, overlaps = _prepare_world_overlaps(level_data, room_assets, patches)
                 world = level_data, room_assets, patches
                 sources.extend((key, patch) for key, patch in patches.items())
-                patch_addresses, room_addresses = {}, {}
+                patch_addresses = {}
             # Fill the tightest available window tail with each asset,
             # largest first. Phase slots stay page-aligned and untouched.
             ends = [0] * 4
@@ -869,19 +869,8 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                     patch_addresses[name] = 0xe0 + bank, 0x8000 + used
                 print(f'EDD source {name}: window {bank}, {0x8000 + used:04X}h, {len(blob)} bytes')
             if world:
-                for number in (1, 2, 3, 9, 6, 8):
-                    asset = room_assets[number]
-                    blob = asset.background + asset.coverage
-                    bank = max((i for i in range(4) if ends[i] + len(blob) <= 0x8000),
-                               key=ends.__getitem__, default=None)
-                    if bank is None:
-                        continue
-                    start = bank * 0x8000 + ends[bank]
-                    disk[start:start + len(blob)] = blob
-                    room_addresses[number] = 0xe0 + bank, 0x8000 + ends[bank]
-                    ends[bank] += len(blob)
-                print(f'EDD room cache: {list(room_addresses)}')
-                scene.extend(_world_metadata(*world, patch_addresses, room_addresses, overlaps))
+                scene.extend(_world_metadata(*world, patch_addresses, overlaps, disk, ends))
+                print(f'EDD free bytes by window: {[0x8000 - end for end in ends]}')
         scene.append(f'preload_banks = {len(disk) // 0x8000}')
         if walk_rooms or world:
             scene.append(f'walk_start_room = walk_room_{start_room}')
@@ -1193,7 +1182,18 @@ def _prepare_world_overlaps(level, assets, patches):
     return decorated, descriptors
 
 
-def _world_metadata(level, assets, patches, patch_addresses, room_addresses, overlaps=()):
+def _world_metadata(level, assets, patches, patch_addresses, overlaps, disk, ends):
+    def place(blob):
+        bank = max((i for i, end in enumerate(ends) if end + len(blob) <= 0x8000),
+                   key=ends.__getitem__, default=None)
+        if bank is None:
+            return None
+        start = bank * 0x8000 + ends[bank]
+        base = 0x8000 + ends[bank]
+        disk[start:start + len(blob)] = blob
+        ends[bank] += len(blob)
+        return 0xe0 + bank, base
+
     def room_label(number):
         return f'walk_room_{number}' if number else '0'
 
@@ -1269,17 +1269,20 @@ def _world_metadata(level, assets, patches, patch_addresses, room_addresses, ove
                               guard.row, 4 if guard.direction > 0 else 1, 3)))
     result.append(db((0,)))
 
-    result.append('world_patch_table:')
+    # One bank for immutable room lookups. Adjacent index bytes delimit
+    # the room's four-byte entries and its slice of the shown-frame cache.
+    tables = bytearray(len(level.rooms) + 1)
+    patch_offset = len(tables)
     for key, patch in sorted(patches.items()):
+        tables[key[0]] += 1
         bank, address = patch_addresses[key]
         selector = _world_patch_selector(key, patch, level, gates, loose, plates, spikes)
-        result.extend((db((key[0], selector, bank)), f'    .dw {address}'))
-    result.append(db((0,)))
-    result.append('world_overlap_table:')
-    if overlaps:
-        result.extend(f'    .dw {offset}' for _, offset in overlaps)
-    else:
-        result.append('    .dw 0')
+        tables.extend((selector, bank, address & 255, address >> 8))
+    for number in range(1, patch_offset):
+        tables[number] += tables[number - 1]
+    overlap_offset = len(tables)
+    for _, offset in overlaps:
+        tables.extend(offset.to_bytes(2, 'little'))
 
     support_spans = []
     support_index = []
@@ -1290,9 +1293,30 @@ def _world_metadata(level, assets, patches, patch_addresses, room_addresses, ove
     support_index.append(len(support_spans))
     if support_index[-1] > 255:
         raise SystemExit('World floor support needs too many two-byte intervals')
-    result.extend(('world_floor_spans:',
-                   db(value for span in support_spans for value in span),
-                   'world_floor_span_index:', db(support_index)))
+    span_offset = len(tables)
+    tables.extend(value for span in support_spans for value in span)
+    index_offset = len(tables)
+    tables.extend(support_index)
+    placement = place(tables)
+    if placement is None:
+        raise SystemExit(f'Room tables need {len(tables)} contiguous EDD bytes')
+    window, base = placement
+    print(f'EDD room tables: window {window - 0xe0}, {base:04X}h, {len(tables)} bytes')
+    result.extend((f'world_tables_edd = {window}',
+                   f'world_patch_index = {base}',
+                   f'world_patch_table = {base + patch_offset}',
+                   f'world_overlap_table = {base + overlap_offset}',
+                   f'world_floor_spans = {base + span_offset}',
+                   f'world_floor_span_index = {base + index_offset}'))
+
+    # Room art always has an FDD copy. Cache only after mandatory tables fit.
+    room_addresses = {}
+    for number in (1, 2, 3, 9, 6, 8):
+        asset = assets[number]
+        cached = place(asset.background + asset.coverage)
+        if cached is not None:
+            room_addresses[number] = cached
+    print(f'EDD room cache: {list(room_addresses)}')
 
     for number, room in level.rooms.items():
         bg, mask = assets[number].background, assets[number].coverage

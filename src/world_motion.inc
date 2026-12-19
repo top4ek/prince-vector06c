@@ -1923,6 +1923,8 @@ world_floor_room:
     add c
     mov c,a
     mvi b,0
+    mvi a,world_tables_edd
+    out 10h
     lxi h,world_floor_span_index
     dad b
     mov e,m
@@ -1930,10 +1932,9 @@ world_floor_room:
     mov a,m
     sub e
     mov d,a
-    mov a,e
-    add a
-    mov l,a
+    mov l,e
     mvi h,0
+    dad h
     lxi b,world_floor_spans
     dad b
 world_floor_next:
@@ -1956,12 +1957,12 @@ world_floor_skip:
     jmp world_floor_next
 world_floor_supported:
     stc
-    pop b
-    pop d
-    pop h
-    ret
+    jmp world_floor_return
 world_floor_no_support:
     ora a
+world_floor_return:
+    mvi a,0                 ; preserve carry across the bank restore
+    out 10h
     pop b
     pop d
     pop h

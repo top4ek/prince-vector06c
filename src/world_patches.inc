@@ -1,7 +1,7 @@
 ; Runtime foreground objects use the baked room palette. A patch is a
 ; short sequence of column/plane streams encoded as count/value runs.
 ;
-; Selector (second table byte) -> object class and frame:
+; Selector (first table byte) -> object class and frame:
 ;   1..31    gate;  frame = lift >> 1 (8 frames, 0 closed .. 7 open)
 ;   32..63   plate; frame = world_plate_state (0 raised, 1 pressed)
 ;   96..127  spike;  frame = 0 retracted, 1 moving, 2 fully raised
@@ -32,16 +32,29 @@ world_invalidate_patch:
 
 world_draw_objects:
     call world_room_index
-    inr a
-    mov b,a
-    lxi h,world_patch_table
-    lxi d,world_patch_shown
-world_patch_entry:
+    lxi h,world_patch_index
+    call world_index
+    mvi a,world_tables_edd
+    out 10h
+    mov c,m
+    inx h
     mov a,m
-    ora a
-    rz
-    cmp b
-    jnz world_patch_next
+    sub c
+    jz world_patches_done
+    mov b,a
+    mov a,c
+    lxi h,world_patch_shown
+    call world_index
+    xchg
+    mov l,c
+    mvi h,0
+    dad h
+    dad h
+    push b
+    lxi b,world_patch_table
+    dad b
+    pop b
+world_patch_entry:
     push b
     push d
     push h
@@ -49,18 +62,24 @@ world_patch_entry:
     pop h
     pop d
     pop b
-world_patch_next:
+    dcr b
+    jz world_patches_done
     inx d
-    push d
-    lxi d,5
-    dad d
-    pop d
+    inx h
+    inx h
+    inx h
+    inx h
+    mvi a,world_tables_edd
+    out 10h
     jmp world_patch_entry
+world_patches_done:
+    xra a
+    out 10h
+    ret
 
 ; HL -> table row. Store the selected frame in the shown cache and skip
 ; straight to that frame. B = frame index on entry to the stream code.
 world_draw_patch_entry:
-    inx h
     mov a,m                 ; selector
     inx h
     push h                  ; -> bank byte
@@ -77,12 +96,14 @@ world_draw_patch_entry:
     sta world_patch_current
     mov a,m                 ; EDD bank
     sta world_patch_bank
-    out 10h
+    mov c,a
     inx h
     mov e,m
     inx h
     mov h,m
     mov l,e                 ; HL = asset address
+    mov a,c
+    out 10h
 world_patch_asset:
     shld world_patch_base
     mov a,m
@@ -217,6 +238,8 @@ world_patch_store_page:
     ani 7fh
     mov e,a
     mvi d,0
+    mvi a,world_tables_edd
+    out 10h
     lxi h,world_overlap_table
     dad d
     mov e,m
