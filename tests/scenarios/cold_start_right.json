@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "name": "cold_start_right",
+  "description": "Cold-boot prince.fdd to idle in room 1, then hold Right for 160 retraces.",
+  "frames": 160,
+  "boot": {
+    "stop": true,
+    "loader_frames": 140,
+    "restart": true,
+    "startup_frames": 400
+  },
+  "settle_frames": 0,
+  "staging": [],
+  "inputs": [
+    {"frame": 0, "scancode": 39, "action": "down"},
+    {"frame": 160, "scancode": 39, "action": "up"}
+  ],
+  "state": [
+    {"name": "world_life", "symbol": "world_life", "size": 1},
+    {"name": "world_row", "symbol": "world_row", "size": 1},
+    {"name": "world_state", "symbol": "world_state", "size": 1},
+    {"name": "world_foot_x", "symbol": "world_foot_x", "size": 1},
+    {"name": "placement_dx", "symbol": "placement_dx", "size": 1},
+    {"name": "walk_room", "symbol": "walk_room", "size": 2},
+    {"name": "room", "pointer": "walk_room", "offset": 18, "size": 1}
+  ],
+  "capture": {
+    "vram": false,
+    "frame_mode": "bordered",
+    "color_format": "abgr"
+  }
+}
