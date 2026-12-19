@@ -3,7 +3,7 @@
 **This port is in active development and is not the full game.**
 The current playable image, [`prince.fdd`](prince.fdd), includes all 24 rooms from the Apple II `LEVEL1` map, from the starting cell to the staircase exit.
 Levels 2 and later are not included.
-Gameplay and visuals are still being refined; see the [Level 1 specification](docs/level1-fidelity.md) and [open issues](https://github.com/top4ek/prince-vector06c/issues).
+Gameplay and visuals are still being refined. See the [full-game specification](docs/specification.md), [roadmap](docs/roadmap.md), [Level 1 acceptance criteria](docs/acceptance/level-1.md) and [open issues](https://github.com/top4ek/prince-vector06c/issues).
 
 ## Build and run
 
