@@ -911,32 +911,28 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                 scene.append('    .db ' + ','.join(map(str, blob[i:i+24])))
         art_bytes = sum(map(len, assets))
     SCENE_INC.write_text('\n'.join(scene) + '\n')
-    # Page alignment makes the source byte the low half of the lookup address.
-    shifts = ['    .align 256', 'shift_tables:']
-    if world:
-        pages = ((None, lambda byte, phase: (byte >> phase) | ((byte << (8 - phase)) & 255)),)
-    else:
+    if not world:
+        # Probe renderers index page-aligned tables with the source byte.
+        shifts = ['    .align 256', 'shift_tables:']
         pages = (
             ('.if ROTATE_TABLES', lambda byte, phase: (byte >> phase) | ((byte << (8 - phase)) & 255)),
             ('.endif\n.if !ROTATE_TABLES', lambda byte, phase: byte >> phase),
             (None, lambda byte, phase: (byte << (8 - phase)) & 255),
         )
-    for mode, expression in pages:
-        if mode:
-            shifts.append(mode)
-        for phase in range(1, 8):
-            page = [expression(byte, phase) for byte in range(256)]
-            for i in range(0, len(page), 32):
-                shifts.append('    .db ' + ','.join(map(str, page[i:i+32])))
-    if not world:
+        for mode, expression in pages:
+            if mode:
+                shifts.append(mode)
+            for phase in range(1, 8):
+                page = [expression(byte, phase) for byte in range(256)]
+                for i in range(0, len(page), 32):
+                    shifts.append('    .db ' + ','.join(map(str, page[i:i+32])))
         shifts.append('.endif')
-    if paired_columns:
-        for label, page in (('identity_column', range(256)),) if world else (
-                ('identity_column', range(256)), ('empty_column', bytes(256))):
-            shifts.append(label + ':')
-            for i in range(0, 256, 32):
-                shifts.append('    .db ' + ','.join(map(str, page[i:i+32])))
-    SHIFT_INC.write_text('\n'.join(shifts) + '\n')
+        if paired_columns:
+            for label, page in (('identity_column', range(256)), ('empty_column', bytes(256))):
+                shifts.append(label + ':')
+                for i in range(0, 256, 32):
+                    shifts.append('    .db ' + ','.join(map(str, page[i:i+32])))
+        SHIFT_INC.write_text('\n'.join(shifts) + '\n')
     if not walk_rooms and (not guard_drill or gate_tiles):
         (BUILD / 'gate.bin').write_bytes(gate_frames(DRILL_GATE_LIFT if guard_drill else 3))
     if guard_drill or world:

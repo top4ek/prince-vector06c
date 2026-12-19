@@ -138,7 +138,14 @@ def run(proc, port):
         assert read('world_row') == 2, 'two-story fall landed on the wrong story'
         assert read('world_life') == 2, 'two-story fall did not take one life'
         assert read('world_kid_combat') == RECOVER, state()
-        frames(4)
+        # RECOVER is set before the landing is drawn. Sample the completed
+        # field at the first recovery tick, not halfway through a screen copy.
+        for _ in range(5):
+            frames(1)
+            if read('world_kid_frame') == 1:
+                break
+        else:
+            raise AssertionError(f'landing did not finish in one pose interval: {state()}')
         assert read('world_kid_combat') == RECOVER, state()
         recovery_field = field()
 

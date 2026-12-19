@@ -2493,35 +2493,57 @@ phase_ready:
     sta actor_phase
 .endif
 .if PAIRED_COLUMNS
-    jz pair_aligned
 .if WORLD
+    ; Patch both planes once per actor, not once per strip.
     push h
     mov e,a
+    add a
+    add a
+    add e
+    mov e,a
     mvi d,0
-    lxi h,pair_world_masks - 1
+    lxi h,pair_rotations
     dad d
     mov a,m
+    sta pair_bits_lo + 1
+    sta pair_bits_hi + 1
+    inx h
+    mov e,m
+    inx h
+    mov d,m
+    inx h
+    xchg
+    shld pair_rotate_lo
+    shld pair_rotate_hi
+    xchg
+    mov e,m
+    inx h
+    mov d,m
+    xchg
+    shld pair_rotate_lo + 2
+    shld pair_rotate_hi + 2
     pop h
-    call pair_world_set_masks
-    mov a,e
+    jmp place_actor_overlay
+; Mask, then four 8080 opcodes (0F=RRC, 07=RLC, 00=NOP).
+pair_rotations:
+    .db 0,0,0,0,0
+    .db 1,15,0,0,0
+    .db 3,15,15,0,0
+    .db 7,15,15,15,0
+    .db 15,15,15,15,15
+    .db 31,7,7,7,0
+    .db 63,7,7,0,0
+    .db 127,7,0,0,0
 .endif
+.if !WORLD
+    jz pair_aligned
     adi shift_tables / 256 - 1
     mov b,a
-.if !WORLD
     adi 7
-.endif
     jmp pair_pages
 pair_aligned:
-.if WORLD
-    mvi a,255
-    call pair_world_set_masks
-    mvi b,identity_column / 256
-    mov a,b
-.endif
-.if !WORLD
     mvi b,identity_column / 256
     mvi a,empty_column / 256
-.endif
 pair_pages:
     sta pair_spill_lo + 1
     sta pair_spill_hi + 1
@@ -2529,16 +2551,6 @@ pair_pages:
     sta pair_main_lo + 1
     sta pair_main_hi + 1
 .endif
-.if WORLD
-    jmp place_actor_overlay
-pair_world_set_masks:
-    sta pair_main_mask_lo + 1
-    sta pair_main_mask_hi + 1
-    cma
-    sta pair_spill_mask_lo + 1
-    sta pair_spill_mask_hi + 1
-    ret
-pair_world_masks: .db 7fh,3fh,1fh,0fh,07h,03h,01h
 .endif
 .if !PAIRED_COLUMNS
     jz place_aligned
@@ -3114,8 +3126,8 @@ shift_masks: .db 7fh,3fh,1fh,0fh,07h,03h,01h
 .endif
 .endif
 .if PAIRED_COLUMNS
-; HL and DE walk the main and spill sources. BC indexes the page tables;
-; the destination follows a patched pointer so it needn't occupy a pair.
+; HL and DE walk the main and spill sources. Patch the destination to
+; keep both source pointers live across the two planes.
     mov a,e
     sta pair_target + 1
     add c
@@ -3136,14 +3148,21 @@ shift_masks: .db 7fh,3fh,1fh,0fh,07h,03h,01h
 pair_row:
     ldax d
     inx d
+.if WORLD
+    ; main XOR ((spill XOR main) AND mask) selects the incoming bits.
+    xra m
+pair_bits_lo:
+    ani 0
+    xra m
+    inx h
+pair_rotate_lo:
+    .db 0,0,0,0
+.endif
+.if !WORLD
     mov c,a
 pair_spill_lo:
     mvi b,0
     ldax b
-.if WORLD
-pair_spill_mask_lo:
-    ani 0
-.endif
     mov c,m
     inx h
 pair_main_lo:
@@ -3151,37 +3170,37 @@ pair_main_lo:
     ; Read the main fragment without losing the spill accumulator.
     push psw
     ldax b
-.if WORLD
-pair_main_mask_lo:
-    ani 255
-.endif
     mov c,a
     pop psw
     ora c
+.endif
     sta pair_lo + 1
     ldax d
     inx d
+.if WORLD
+    xra m
+pair_bits_hi:
+    ani 0
+    xra m
+    inx h
+pair_rotate_hi:
+    .db 0,0,0,0
+.endif
+.if !WORLD
     mov c,a
 pair_spill_hi:
     mvi b,0
     ldax b
-.if WORLD
-pair_spill_mask_hi:
-    ani 0
-.endif
     mov c,m
     inx h
 pair_main_hi:
     mvi b,0
     push psw
     ldax b
-.if WORLD
-pair_main_mask_hi:
-    ani 255
-.endif
     mov c,a
     pop psw
     ora c
+.endif
     mov c,a
     push h
 pair_target:
@@ -3801,7 +3820,6 @@ gate_art:
     .incbin "../build/gate.bin"
 .endif
 .if WORLD
-    ; Use the shift table's alignment padding for the mask decoder.
     .include "world_gate_mask.inc"
 .endif
 .if PHASE_CACHE
@@ -3838,7 +3856,7 @@ load_bank: .db 0
     .include "world_seam.inc"
     .include "world_patches_early.inc"
 .endif
-.if !PHASE_CACHE || HYBRID_STRIKE || WALK_PROBE
+.if !WORLD && (!PHASE_CACHE || HYBRID_STRIKE || WALK_PROBE)
     .include "../build/shift.inc"
 .endif
 
