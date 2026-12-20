@@ -3803,12 +3803,8 @@ guard_first: .db 0
 guard_end: .db 0
 .endif
 span_tail: .dw 0
-.if WORLD
-dirty_now = scratch - 512
-.endif
-.if !WORLD
+; Three pairs of bounds per column fit in one page. Keep WORLD mask page-aligned.
 dirty_now = scratch - 256
-.endif
 dirty_previous = dirty_now + column_count * 2
 copy_spans = dirty_previous + column_count * 2
 .include "../build/scene.inc"

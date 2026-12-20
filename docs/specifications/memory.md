@@ -29,6 +29,8 @@ The `8000h`–`FFFFh` range is a single 32 KiB window: normally VRAM, or one sel
 
 Within the 512 B dirty workspace, current labels use 192 B: `dirty_now` (64 B), `dirty_previous` (64 B) and `copy_spans` (64 B) for 32 byte columns; 320 B remain unaddressed inside the conservative reservation. The executable limit is computed by `tools/build.py` as `size + 0x100 <= scratch - reserved`, where for WORLD `reserved = 0x2000 + 512 + 132 = 8,836 B`; therefore maximum executable size is 15,228 B and current headroom is **2,555 B**. This is a current-layout limit, not a hardware limit.
 
+**M1-RES10 (#85) supersedes the audited RAM addresses above.** Keep one page for the three 64-byte tables at `5E00`, `5E40`, `5E80`. The final 64 bytes preserve page alignment for coverage addressing. Coverage now occupies `[3E00,5E00)` and attempt state `[3D7C,3E00)`. The resident ceiling rises to 15,484 bytes (+256); the 12,673-byte image leaves 2,811 bytes. Staging, the full stack reserve and bank assignments do not move. The resource report reads the assembled addresses so historical comparisons retain their original ceilings.
+
 ### Current EDD usage
 
 One 256 KiB EDD provides four ordinary 32 KiB windows and four stack-only 32 KiB windows on the audited emulator. The current disk initializes only `E0`–`E3` (131,072 B). The [window decision](#m0-res05--edd-window-decision) separates device capacity from product headroom.
