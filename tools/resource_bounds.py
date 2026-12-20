@@ -12,6 +12,7 @@ from pathlib import Path
 from .build import (CYLINDER_BYTES, DISK_BYTES, OVERLAY_CYLINDERS, SECTOR_BYTES,
                     WORLD_ROOMS, WORLD_STAGE_BYTES, room_layout)
 from .paths import ROOT
+from .replay import Listing
 
 
 def require(condition, message):
@@ -45,7 +46,11 @@ def number(text, name):
 
 def ram_map(listing, scene, rom):
     scratch = number(scene, 'scratch')
-    dirty = scratch - 512
+    # Read the assembled operands: the budget gate also maps older two-page builds.
+    symbols = Listing(listing)
+    dirty = symbols.address('dirty_now')
+    require(dirty % 256 == 0 and symbols.address('copy_spans') + 64 <= scratch,
+            'unaligned coverage or copy spans overlap staging')
     mask = dirty - number(listing, r'\d+ +world_mask_size')
     limit = mask - number(scene, 'world_object_bytes')
     end = 0x100 + len(rom)

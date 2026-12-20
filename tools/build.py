@@ -1572,7 +1572,7 @@ def build(parser, args, *, level=None):
         if offset != len(linked) - 2:
             raise SystemExit('Room overlay instruction sizes disagree with the assembler')
         output.write_bytes(linked[:size])
-    reserved = (WORLD_BACKGROUND_BYTES + 512 + WORLD_OBJECT_BYTES if world else
+    reserved = (WORLD_BACKGROUND_BYTES + 256 + WORLD_OBJECT_BYTES if world else
                 WALK_BACKGROUND_BYTES + 256 if args.walk_probe else
                 1280 if args.hybrid_strike else 256)
     if size + 0x100 > scratch - reserved:
