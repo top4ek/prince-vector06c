@@ -101,6 +101,25 @@ Inspect adjacent frames for attribution: an object can change independently of t
 Cycle costs include banking and drawing. Margin subtracts active work (including IRQ
 and loop) and the 208-line guard from the scheduled retraces. Negative means over budget.
 
+### Per-change WORLD budget
+
+Run `xvfb-run -a python -m tools.budget_gate --baseline b3abd78 > budget.json`
+on the committed candidate (`HEAD`). Attach the JSON and command to game PRs.
+Both trusted revisions are rebuilt in temporary directories against the same
+Apple II checkout. Use a revision with the M0 resource log format and tracked
+disk (b3abd78 reproduces the selected 75dc771 image). No working files are built
+or replaced. Repeat `--scenario seam --scenario guard` to narrow timing only;
+default is all three profiles above. Stack coverage remains the four AUD03 runs.
+
+Exit zero means no overflow or unapproved deterioration, not Level 1 acceptance.
+The M0 seam and guard already miss deadlines. Compare retraces, cycle margins,
+load stages and visible changes per scene; review the frames separately.
+To record a timing exception, pass `--approval decision.json` containing the
+exact `baseline_sha256`, `candidate_sha256` and `regressions` from the failed
+report plus `owner` (`top4ek`), `decision` (owner approval URL) and `rationale`.
+Reviewers must verify authorship and scope at that URL. No approval covers
+resource limits, missing evidence or a different result.
+
 ## Edit the artwork
 
 Edit the PNGs in [`assets/`](assets/) and rebuild to repack the room layers, sprites, and gates.
