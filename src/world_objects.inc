@@ -175,6 +175,7 @@ world_compose_guard_at_y:
 ; HL points to the walking Prince record unless an interaction overrides it.
 world_prince_pose:
     lda world_kid_combat
+    ora a
     jnz world_prince_action
     lda walk_direction
     ani 4
@@ -473,7 +474,14 @@ world_tick_recover:
     mov a,m
     cpi 29                  ; SEQTABLE.S medland holds the crouched pose
     rc
-    jmp world_clear_kid_move
+    lda walk_held
+    ani 8
+    jz world_clear_kid_move
+    ; Already showing pose 109. Do not replay crouch entry on held Down.
+    mvi m,2
+    mvi a,world_crouch
+    sta world_kid_combat
+    ret
 world_tick_crouch:
     lda world_kid_frame
     cpi 2
