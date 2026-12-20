@@ -809,7 +809,7 @@ world_kill_prince:
     mvi a,world_dead
     jmp world_start_kid_action
 
-; Return an out-of-range distance for a different story or a closed gate
+; Return an out-of-range distance for a different story, wall or closed gate
 ; between the anchors. Re-evaluate on contact, not just at attack start.
 world_visible_distance:
     lda world_row
@@ -817,6 +817,28 @@ world_visible_distance:
     lda world_guard_row
     cmp b
     jnz world_obstructed
+    call world_room_index
+    mov c,a
+    add a
+    add c
+    add b
+    lxi h,world_sight_rows
+    call world_index
+    mov a,m
+    ora a
+    jz world_sight_clear
+    lxi h,world_sight_walls
+    call world_index
+world_sight_wall:
+    mov a,m
+    call world_sight_crosses
+    jnz world_obstructed
+    inx h
+    mov a,m
+    ora a
+    jnz world_sight_wall
+world_sight_clear:
+    mov a,b
     add a
     add a
     add b
@@ -842,7 +864,6 @@ world_sight_gate:
     cpi 10
     jnc world_sight_next
     ; The bars sit at the right edge of the gate tile.
-    push h
     push b
     mov b,a
     inr b
@@ -851,6 +872,19 @@ world_sight_edge:
     adi TILE_WIDTH
     dcr b
     jnz world_sight_edge
+    pop b
+    call world_sight_crosses
+    jnz world_obstructed
+world_sight_next:
+    inx h
+    inx d
+    inx d
+    jmp world_sight_gate
+
+; NZ when the two anchors straddle X in A.
+world_sight_crosses:
+    push h
+    push b
     mov b,a
     lhld world_guard_slot
     lda placement_dx
@@ -861,15 +895,10 @@ world_sight_edge:
     mov a,m
     cmp b
     sbb a
-    xra c                   ; different sides of the bars?
+    xra c
     pop b
     pop h
-    jnz world_obstructed
-world_sight_next:
-    inx h
-    inx d
-    inx d
-    jmp world_sight_gate
+    ret
 world_obstructed:
     mvi a,255
     ret

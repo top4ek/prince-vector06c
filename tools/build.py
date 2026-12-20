@@ -1244,6 +1244,22 @@ def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
                     + 2 * len(spikes) + shown)
     if object_bytes > WORLD_OBJECT_BYTES:
         raise SystemExit(f'World object state needs {object_bytes} bytes; only {WORLD_OBJECT_BYTES} reserved')
+    # Zero-terminated wall centres per story. Empty stories share offset zero.
+    sight_rows = []
+    sight_walls = [0]
+    sight_offsets = {(): 0}
+    for number in range(1, 25):
+        room = level.rooms[number]
+        for row in range(3):
+            walls = tuple(world_data.ROOM_X + world_data.TILE_WIDTH * col + world_data.TILE_WIDTH // 2
+                          for col in range(10) if room.kind(row * 10 + col) == 20)
+            if walls not in sight_offsets:
+                sight_offsets[walls] = len(sight_walls)
+                sight_walls.extend(walls)
+                sight_walls.append(0)
+            sight_rows.append(sight_offsets[walls])
+    if max(sight_rows) > 255:
+        raise ValueError('Wall sight offsets exceed one byte')
     result = [
         f'world_object_bytes = {WORLD_OBJECT_BYTES}',
         f'world_row_stride = {world_data.ROW_HEIGHT}',
@@ -1261,6 +1277,8 @@ def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
         f'world_spike_count = {len(spikes)}',
         f'world_flask_count = {len(flasks)}',
         f'world_patch_count = {shown}',
+        'world_sight_rows:', db(sight_rows),
+        'world_sight_walls:', db(sight_walls),
         'world_gate_tiles:', *(db(key) for key in gates), db((0,)),
         'world_loose_tiles:', *(db(key) for key in loose), db((0,)),
         'world_flask_tiles:', *(db((p.room, p.block)) for p in flasks), db((0,)),
