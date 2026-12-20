@@ -182,7 +182,7 @@ def run(proc, port):
             else:
                 raise AssertionError('crouch entry never held pose 109')
             assert x_position() == landing_x, (x_position(), landing_x)
-            frames(2)
+            frames(5)  # Allow the first complete pose 109 raster to reach the screen.
             assert (read('world_kid_combat'), read('world_kid_frame')) == (CROUCH, 2)
             crouch_field = field()
         finally:

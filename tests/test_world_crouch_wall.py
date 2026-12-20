@@ -135,7 +135,8 @@ def run(proc, port):
             frames(1)
             combat, frame = read('world_kid_combat'), read('world_kid_frame')
             if combat == 10 and frame not in entry:
-                frames(2)
+                # The held pose must finish drawing before the stability comparison.
+                frames(5 if frame == 2 else 2)
                 entry[frame] = shot()
                 entry_x[frame] = x_position()
             if combat == 10 and frame == 2 and 1 in entry:
