@@ -15,6 +15,8 @@ from pathlib import Path
 
 import msgpack
 
+from tests.room_entry import restart_at
+
 LEFT, UP, RIGHT, DOWN, SHIFT = 37, 38, 39, 40, 160
 LEFT_DIR, RIGHT_DIR = 1, 4
 SOFT_BUMP, HARD_BUMP = 14, 15
@@ -307,7 +309,45 @@ def run(proc, port):
                 (1, 180, 0, RIGHT, LEFT, RIGHT_DIR, -1),
                 (4, 140, 2, LEFT, RIGHT, LEFT_DIR, 1)):
             boot()
-            stage(room, x, row, facing)
+            target = symbol(f'walk_room_{room}')
+            restart_at(cmd, frames, listing, target, row, x, facing)
+            assert read_word('walk_room') == target
+
+            # REG05: switch on contact, not after the collision lock expires.
+            key(hold)
+            for approach in range(1, 101):
+                frames(1)
+                if read('world_kid_combat') == SOFT_BUMP:
+                    break
+            else:
+                raise AssertionError((room, 'no wall contact', state()))
+            bump = x_position()
+            key(hold, False)
+            key(other)
+            phases = []
+            for elapsed in range(15):
+                pos, motion, reaction, phase, story, life = state()
+                assert (story, life) == (row, 3)
+                if reaction == 0:
+                    # The first eligible update must be the standing turn.
+                    assert (motion, pos, read('walk_direction')) == (
+                        7, bump + 14 * away, LEFT_DIR if other == LEFT else RIGHT_DIR)
+                    break
+                assert (motion, reaction, pos) == (0, SOFT_BUMP, bump)
+                if not phases or phases[-1] != phase:
+                    phases.append(phase)
+                frames(1)
+            else:
+                raise AssertionError((room, 'late wall turn', state()))
+            assert phases == [0, 1, 2], phases
+            key(other, False)
+            wait_idle()
+            assert state() == (bump + 14 * away, 0, 0, 0, row, 3)
+            print(f'REG05 room {room}: contact {approach} X={bump}, '
+                  f'turn +{elapsed} retraces X={x_position()}')
+
+            # Keep the separate sustained-lock case.
+            restart_at(cmd, frames, listing, target, row, x, facing)
             key(hold)
             bump = None
             for _ in range(100):
