@@ -336,12 +336,7 @@ world_combat_tick:
     lda world_life
     ora a
     rz
-    lda world_row
-    mov b,a
-    lda world_guard_row
-    cmp b
-    jnz world_disengage
-    call world_combat_distance
+    call world_visible_distance
     cpi world_engage_distance
     jnc world_disengage
     call world_face_prince
@@ -751,9 +746,7 @@ world_prince_strikes:
     rz
     cpi world_dead
     rz
-    call world_same_guard_row
-    rnz
-    call world_combat_distance
+    call world_visible_distance
     cpi world_reach + 1
     rnc
     lhld world_guard_slot
@@ -768,9 +761,7 @@ world_kill_guard:
     mvi a,world_dead
     jmp world_start_guard_action
 world_guard_strikes:
-    call world_same_guard_row
-    rnz
-    call world_combat_distance
+    call world_visible_distance
     cpi world_reach + 1
     rnc
     lda world_life
@@ -818,11 +809,69 @@ world_kill_prince:
     mvi a,world_dead
     jmp world_start_kid_action
 
-world_same_guard_row:
+; Return an out-of-range distance for a different story or a closed gate
+; between the anchors. Re-evaluate on contact, not just at attack start.
+world_visible_distance:
     lda world_row
     mov b,a
     lda world_guard_row
     cmp b
+    jnz world_obstructed
+    add a
+    add a
+    add b
+    add a
+    mov c,a                 ; first tile of this story
+    call world_room_index
+    inr a
+    mov b,a
+    lxi h,world_gate_tiles
+    lxi d,world_gate_state
+world_sight_gate:
+    mov a,m
+    ora a
+    jz world_combat_distance
+    inx h
+    cmp b
+    jnz world_sight_next
+    ldax d
+    cpi world_gate_threshold
+    jnc world_sight_next
+    mov a,m
+    sub c
+    cpi 10
+    jnc world_sight_next
+    ; The bars sit at the right edge of the gate tile.
+    push h
+    push b
+    mov b,a
+    inr b
+    mvi a,TILE_ORIGIN
+world_sight_edge:
+    adi TILE_WIDTH
+    dcr b
+    jnz world_sight_edge
+    mov b,a
+    lhld world_guard_slot
+    lda placement_dx
+    adi walk_anchor
+    cmp b
+    sbb a
+    mov c,a
+    mov a,m
+    cmp b
+    sbb a
+    xra c                   ; different sides of the bars?
+    pop b
+    pop h
+    jnz world_obstructed
+world_sight_next:
+    inx h
+    inx d
+    inx d
+    jmp world_sight_gate
+world_obstructed:
+    mvi a,255
     ret
 
 world_face_prince:
@@ -1565,6 +1614,7 @@ world_gate_skip_pair:
     inx h
     jmp world_gate_tick_next
 
+world_gate_threshold = 12
 ; Match the specific gate tile in this room and check its clearance.
 world_gate_passable:
     push b
@@ -1594,7 +1644,7 @@ world_gate_next:
     jmp world_gate_lookup
 world_gate_clearance:
     ldax d
-    cpi 12
+    cpi world_gate_threshold
     cmc
 world_gate_result:
     pop d
