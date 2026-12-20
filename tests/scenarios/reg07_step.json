@@ -1,0 +1,98 @@
+{
+  "name": "step",
+  "frames": 210,
+  "settle_frames": 12,
+  "staging": [
+    {
+      "symbol": "world_row",
+      "value": 0
+    },
+    {
+      "symbol": "world_band_base",
+      "value": 181
+    },
+    {
+      "symbol": "placement_dx",
+      "value": 182
+    },
+    {
+      "symbol": "walk_direction",
+      "value": 1
+    }
+  ],
+  "inputs": [
+    {
+      "frame": 0,
+      "scancode": 160,
+      "action": "down"
+    },
+    {
+      "frame": 0,
+      "scancode": 37,
+      "action": "down"
+    },
+    {
+      "frame": 110,
+      "scancode": 37,
+      "action": "up"
+    },
+    {
+      "frame": 110,
+      "scancode": 160,
+      "action": "up"
+    },
+    {
+      "frame": 120,
+      "scancode": 160,
+      "action": "down"
+    },
+    {
+      "frame": 120,
+      "scancode": 37,
+      "action": "down"
+    },
+    {
+      "frame": 132,
+      "scancode": 37,
+      "action": "up"
+    },
+    {
+      "frame": 132,
+      "scancode": 160,
+      "action": "up"
+    }
+  ],
+  "state": [
+    {
+      "name": "room",
+      "pointer": "walk_room",
+      "offset": 18,
+      "size": 1
+    },
+    {
+      "name": "world_state",
+      "symbol": "world_state",
+      "size": 1
+    },
+    {
+      "name": "world_row",
+      "symbol": "world_row",
+      "size": 1
+    },
+    {
+      "name": "placement_dx",
+      "symbol": "placement_dx",
+      "size": 1
+    },
+    {
+      "name": "world_life",
+      "symbol": "world_life",
+      "size": 1
+    },
+    {
+      "name": "world_foot_tested",
+      "symbol": "world_foot_tested",
+      "size": 1
+    }
+  ]
+}
