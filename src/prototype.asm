@@ -2377,8 +2377,26 @@ reset_column:
 ; Actor: pixel X, baseline, relative draw list. Return next actor in HL.
 place_actor:
     mov a,c
+.if WORLD
+    ; C encodes anchor - walk_anchor. Recover its high byte before
+    ; adding the pose origin, so off-screen columns stay signed.
+    cpi 256 - walk_anchor
+    cmc
+    sbb a
+    mov b,a
+    mov a,c
+.endif
     add m
     mov c,a
+.if WORLD
+    mov a,b
+    aci 0
+    rrc
+    rrc
+    rrc
+    ani 0e0h
+    mov b,a
+.endif
     inx h
     lda placement_dy
 .if WORLD
@@ -2486,6 +2504,9 @@ phase_ready:
     rrc
     rrc
     ani 31
+.if WORLD
+    ora b
+.endif
     sta actor_column
 .if !PHASE_CACHE || WALK_PROBE
     mov a,c
