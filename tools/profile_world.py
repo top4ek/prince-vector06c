@@ -171,20 +171,24 @@ def start(session, symbols, text, room, row, x):
                    symbols.address(f'walk_room_{room}'), row, x, 4)
 
 
-def main():
-    text = replay.DEFAULT_LISTING.read_text()
+SCENARIOS = {'cold_start_right': (1, 0, 0, 160),
+             'seam': (21, 0, 235, 180),
+             'guard': (3, 1, 174, 160)}
+
+
+def profile(image, listing, scenarios):
+    text = listing.read_text()
     symbols = replay.Listing(text)
-    report = {'disk_sha256': replay._sha256_file(Path(replay.DEFAULT_DISK)),
+    report = {'disk_sha256': replay._sha256_file(Path(image)),
               'boot_sha256': replay._sha256_file(Path(replay.DEFAULT_BOOT_ROM)),
               'emulator': replay._emulator_version(replay.DEFAULT_EMULATOR)}
     with tempfile.TemporaryDirectory() as temp:
         disk = Path(temp) / 'prince.fdd'
-        shutil.copyfile(replay.DEFAULT_DISK, disk)
+        shutil.copyfile(image, disk)
         script = Path(temp) / 'world.lua'
         script.write_text(observer(symbols))
-        for name, room, row, x, count in [('cold_start_right', 1, 0, 0, 160),
-                                          ('seam', 21, 0, 235, 180),
-                                          ('guard', 3, 1, 174, 160)]:
+        for name in scenarios:
+            room, row, x, count = SCENARIOS[name]
             args = (symbols, text, room, row, x)
             control = []
             with boot(disk) as session:
@@ -203,10 +207,16 @@ def main():
                     edges = [(0, 39, 1), (12, 39, 0), (75, 162, 1), (75, 40, 1),
                              (79, 40, 0), (79, 162, 0)]
                 report[name] = capture(session, symbols, edges, count, control)
+                report[name]['start'] = dict(room=room, row=row, x=x, frames=count)
                 if room != 1 and not report[name]['pauses']:
                     raise replay.ReplayError(f'{name}: expected a room load')
                 if room == 21 and session.read(symbols.address('walk_room'), 2) != symbols.address('walk_room_5').to_bytes(2, 'little'):
                     raise replay.ReplayError('did not reach room 5')
+    return report
+
+
+def main():
+    report = profile(replay.DEFAULT_DISK, replay.DEFAULT_LISTING, SCENARIOS)
     print(json.dumps(report, sort_keys=True))
 
 
