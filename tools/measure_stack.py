@@ -347,10 +347,89 @@ def scenario_guard_encounter(driver: StackDriver) -> dict[str, Any]:
     return result
 
 
+def scenario_hang_release(driver: StackDriver) -> dict[str, Any]:
+    """Three consecutive drops onto the same floor, without resetting SP."""
+    from tests.room_entry import restart_at
+    from tests.test_world_ledge import LEFT_GRAB_X, LOWER_BOX, crop, differences
+
+    driver.fast_boot_game()
+    restart_at(driver.cmd, driver.session.run_frames, driver.listing_text,
+               driver.listing.address('walk_room_9'), 1, LEFT_GRAB_X, LEFT_DIR)
+    driver.session.run_frames(100)
+    driver.reset_measurement()
+    hlt = driver.listing.address('pace_wait') + 1
+    cycles = []
+    pixels = crop(driver.cmd(-3), LOWER_BOX)
+    changes = []
+
+    def step():
+        nonlocal pixels
+        driver.frames(1)
+        current = crop(driver.cmd(-3), LOWER_BOX)
+        if current != pixels:
+            changes.append(driver.frames_stepped)
+            pixels = current
+
+    def boundary(state):
+        for _ in range(80):
+            regs = driver.cmd(11)
+            if regs['pc'] == hlt:
+                break
+            step()
+        else:
+            raise ReplayError('missing steady HLT')
+        actual = (driver.room(), driver.read('world_row'), driver.read('world_life'),
+                  driver.read('world_state'), regs['sp'])
+        if actual != (9, 1, 3, state, STACK_TOP):
+            raise ReplayError(f'cycle {len(cycles)+1}, expected state {state} at HLT: {actual}')
+        return dict(frame=driver.frames_stepped, sp=regs['sp'],
+                    x=(159 + driver.read('placement_dx')) % 256)
+
+    def advance_to(state):
+        for _ in range(180):
+            step()
+            if driver.read('world_state') == state:
+                return driver.frames_stepped
+        raise ReplayError(f'cycle {len(cycles)+1}: missing state {state}')
+
+    before = boundary(0)
+    for _ in range(3):
+        standing = pixels
+        changes = []
+        driver.key(SHIFT)
+        driver.key(UP)
+        try:
+            try:
+                grab = advance_to(5)
+            finally:
+                driver.key(UP, False)
+            for _ in range(40):
+                step()
+            contact = boundary(5)
+            hanging = pixels
+        finally:
+            driver.key(SHIFT, False)
+        # The floor is directly under the ledge; release can settle in one tick.
+        idle = advance_to(0)
+        for _ in range(20):
+            step()
+        after = boundary(0)
+        if min(differences(standing, hanging), differences(hanging, pixels)) <= 300:
+            raise ReplayError('missing visible hang or recovery')
+        cycles.append(dict(before=before, grab=grab, release=contact,
+                           idle=idle, after=after, visible_changes=changes))
+        before = after
+    result = driver.read_minimum()
+    if result['normal_min_sp'] is None or result['normal_min_sp'] < STACK_RESERVE_START:
+        raise ReplayError(f'invalid action stack minimum: {result}')
+    return dict(result, steady_sp=before['sp'], cycles=cycles)
+
+
 SCENARIOS = {
     'cold_boot': scenario_cold_boot,
     'room_transition': scenario_room_transition,
     'repeated_hang': scenario_repeated_hang,
+    'hang_release': scenario_hang_release,
     'guard_encounter': scenario_guard_encounter,
 }
 
@@ -478,6 +557,8 @@ def _summarize(name: str, result: dict[str, Any],
     cycle = result.get('cycle_steady_sp')
     if cycle is not None:
         entry['cycle_steady_sp_hex'] = [f'0x{value:04X}' for value in cycle]
+    if 'cycles' in result:
+        entry['cycles'] = result['cycles']
     return entry
 
 
