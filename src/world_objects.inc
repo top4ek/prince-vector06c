@@ -906,7 +906,7 @@ world_obstructed:
 world_face_prince:
     call world_relative_x
     mvi a,4
-    jc world_save_guard_facing
+    jnc world_save_guard_facing ; Prince X >= guard X: guard faces right
     mvi a,1
 world_save_guard_facing:
     sta world_guard_dir
@@ -914,7 +914,7 @@ world_save_guard_facing:
 world_face_guard:
     call world_relative_x
     mvi a,1
-    jc world_save_facing
+    jnc world_save_facing
     mvi a,4
 world_save_facing:
     sta walk_direction
