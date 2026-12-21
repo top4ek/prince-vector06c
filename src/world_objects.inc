@@ -17,7 +17,12 @@ world_standup = 13
 world_bump = 14
 world_hardbump = 15
 world_strike_frame = 4
-world_reach = 29
+world_reach = 29             ; guard decision distance, not blade contact
+; AUTO.S: 12..28 (8..28 off guard). Vector anchors are cell-centred;
+; round their separation to the nearest logical unit, 14 per 24 pixels.
+world_armed_min = 20
+world_unarmed_min = 13
+world_contact_max = 48
 world_engage_distance = 86
 
 world_reset_combat:
@@ -747,7 +752,9 @@ world_prince_strikes:
     cpi world_dead
     rz
     call world_visible_distance
-    cpi world_reach + 1
+    cpi world_armed_min
+    rc
+    cpi world_contact_max + 1
     rnc
     lhld world_guard_slot
     inx h
@@ -762,8 +769,11 @@ world_kill_guard:
     jmp world_start_guard_action
 world_guard_strikes:
     call world_visible_distance
-    cpi world_reach + 1
+    cpi world_unarmed_min
+    rc
+    cpi world_contact_max + 1
     rnc
+    mov b,a
     lda world_life
     ora a
     rz
@@ -776,6 +786,11 @@ world_guard_strikes:
     jz world_kill_prince
     cpi world_pickup
     jnc world_kill_prince
+    mov c,a
+    mov a,b
+    cpi world_armed_min
+    rc
+    mov a,c
     cpi world_block
     rz
     lda world_keys
