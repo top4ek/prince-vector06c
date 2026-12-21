@@ -490,6 +490,8 @@ world_tick_kid:
     mov b,a
     lxi h,world_kid_frame
     inr m
+    cpi world_hurt
+    jz world_kid_wounded
     mov a,m
     cpi 7                    ; original drink effect follows the held sip
     jnz world_tick_kid_strike
@@ -809,6 +811,8 @@ world_tick_guard_action:
     mov a,m
     mov c,a
     mov a,b
+    cpi world_hurt
+    jz world_guard_wounded
     cpi world_block          ; guard recoils through 167,155,156,157
     jnz world_guard_swing
     mov a,c
@@ -864,8 +868,60 @@ world_prince_strikes:
     dcr m
     jz world_kill_guard
     call world_draw_health
-    mvi a,world_hurt
-    jmp world_start_guard_action
+    ; The guard tick still runs this update. Its increment must show 172.
+    lxi h,0ff00h + world_hurt
+    shld world_guard_action
+    ret
+
+world_kid_wounded:
+    mov c,m
+    lda placement_dx
+    adi walk_anchor
+    call world_wound_step
+    jnc world_end_kid_move
+    mov a,d
+    call apply_walk_delta
+    jmp world_end_kid_move
+
+world_guard_wounded:
+    ; Floor contact uses the victim's facing, not the attacker's.
+    lda walk_direction
+    push psw
+    lda world_guard_dir
+    sta walk_direction
+    lhld world_guard_slot
+    mov a,m
+    call world_wound_step
+    jnc world_guard_wound_done
+    lhld world_guard_slot
+    mov a,m
+    add d
+    mov m,a
+world_guard_wound_done:
+    pop psw
+    sta walk_direction
+    jmp world_end_guard_move
+
+; SEQTABLE.S stabbed: cumulative retreat 0,1,2,10,10 at 24/14 px.
+; A = anchor, C = new phase. Carry authorizes D on supported ground.
+world_wound_step:
+    mov e,a
+    mov a,c
+    dcr a
+    cpi 3
+    rnc
+    lxi h,world_wound_deltas
+    mov c,e
+    call world_index
+    mov b,m
+    lda walk_direction
+    call world_direct_step
+    mov a,c
+    push d
+    call walkable_step
+    pop d
+    ret
+world_wound_deltas: .db -2 & 255,-1 & 255,-14 & 255
 world_kill_guard:
     call world_draw_health
     mvi a,world_dead
