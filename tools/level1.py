@@ -863,15 +863,20 @@ def _loose_rect(pixels, byte_col, top, width, height):
     return out
 
 
-def _loose_draw_floor(tile, tile_top, floor_top, intact, width):
-    """Draw the saved intact floor tile at ``floor_top`` (may shift ±1)."""
-    tile_rows = len(tile) // (width * 8)
-    for row in range(FLOOR_PROP_THICKNESS):
-        y = floor_top + row
-        if tile_top <= y < tile_top + tile_rows:
-            dest = (y - tile_top) * width * 8
-            src = row * width * 8
-            tile[dest:dest + width * 8] = intact[src:src + width * 8]
+def _loose_rattle(rest, offset):
+    """Move the blue deck and grey lip, leaving dark masonry in place."""
+    tile = bytearray(rest)
+    stride = offset * TILE_WIDTH
+    end = (1 + FLOOR_PROP_THICKNESS) * TILE_WIDTH
+    for i, color in enumerate(rest):
+        if color == 1:  # pillar, diagonal edge or vertical mortar joint
+            continue
+        src = i - stride
+        if TILE_WIDTH <= src < end and rest[src] in (2, 3):
+            tile[i] = rest[src]
+        elif TILE_WIDTH <= i < end and color in (2, 3):
+            tile[i] = 0
+    return tile
 
 
 def _loose_draw_board(tile, tile_top, board_top, width, board):
@@ -929,9 +934,9 @@ def _loose_patch(pixels, foreground, room, loose, intact):
 
     # 0: intact floor, drawn over the baked hole.
     rest_bottom = min(top + FLOOR_PROP_THICKNESS + 1, STATUS_TOP)
-    tile = _loose_rect(pixels, byte_col, canvas_top, width, rest_bottom - canvas_top)
-    _loose_draw_floor(tile, canvas_top, top, intact, width)
-    add(canvas_top, rest_bottom, tile)
+    rest = _loose_rect(pixels, byte_col, canvas_top, width, rest_bottom - canvas_top)
+    rest[TILE_WIDTH:TILE_WIDTH + len(intact)] = intact
+    add(canvas_top, rest_bottom, rest)
 
     # 1..6: the plank falls; frame 0 covers the whole old floor, later frames
     # start at the previous plank top to erase it before drawing the new one.
@@ -961,15 +966,9 @@ def _loose_patch(pixels, foreground, room, loose, intact):
             tile[(surface - 2 - canvas_top) * width * 8 + x] = 3
     add(canvas_top, bottom, tile)
 
-    # 8/9: rattle the intact floor up and down; the rectangle covers both
-    # shifted positions and the rest position, so settling leaves no ghost.
+    # 8/9: use the intact frame as the stationary backdrop in both phases.
     for offset in (-1, 1):
-        frame_top = top - 1
-        frame_bottom = min(top + FLOOR_PROP_THICKNESS + 1, STATUS_TOP)
-        tile = _loose_rect(pixels, byte_col, frame_top, width,
-                           frame_bottom - frame_top)
-        _loose_draw_floor(tile, frame_top, top + offset, intact, width)
-        add(frame_top, frame_bottom, tile)
+        add(canvas_top, rest_bottom, _loose_rattle(rest, offset))
 
     return _patch_rects(4, byte_col, width, frames)
 
