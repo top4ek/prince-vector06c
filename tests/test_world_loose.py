@@ -25,7 +25,7 @@ import msgpack
 LEFT, UP, DOWN = 37, 38, 40
 TILE_X = (152, 176)
 TILE_Y = (222, 246)
-JOLT = range(0x10, 0x17)
+JOLT = range(0x11, 0x1A)
 FALLING = range(0x21, 0x27)
 HOLE = 0xFF
 
@@ -193,10 +193,17 @@ def run(proc, port):
             assert any(s in FALLING for s in states), 'no falling frames'
             assert states[-1] == HOLE, 'the board never became a hole'
 
-            # Support must go with the first falling picture, not later.
-            first_fall = next(i for i, s in enumerate(states) if s in FALLING)
-            fell = [w for _, w, _ in samples[first_fall:first_fall + 2]]
-            assert 4 in fell, f'support lost out of step with the frames: {fell}'
+            # BREAKLOOSE starts at 1; animfloor converts phase 10 to space.
+            first_fall = states.index(FALLING.start)
+            countdown = [s for i, s in enumerate(states[:first_fall])
+                         if s and s != states[i - 1]]
+            assert countdown == list(JOLT), countdown
+            assert all(w != 4 for _, w, _ in samples[:first_fall])
+            assert samples[first_fall][1] == 4, 'late support loss'
+            darkness = [img.count((0, 0, 0)) for _, _, img in samples[:first_fall + 1]]
+            assert max(darkness[:-1]) < darkness[-1] - 100, darkness
+            print('walk: contact, gap, darkest intact, gap pixels:',
+                  states.index(JOLT.start) + 1, first_fall + 1, max(darkness[:-1]), darkness[-1])
 
             # Screen: the board must move, and the opening must be the dark
             # colour that replaces the floor.
@@ -213,6 +220,33 @@ def run(proc, port):
             chips = [x for x in range(24) if debris[24 + x] == (128, 128, 128)]
             # Only the chips not covered by the falling sprite are visible.
             assert chips == [2, 8, 11, 20], f'wrong chips on the lower walkway: {chips}'
+
+            # Leave before separation; watch the board detach behind us.
+            cmd(6)
+            frames(400)
+            place(188, 2)
+            key(LEFT)
+            phases = []
+            departed = False
+            for tick in range(140):
+                frames(1)
+                state = board()
+                x = (159 + read('placement_dx')) % 256
+                if state in JOLT:
+                    if not phases or phases[-1] != state:
+                        phases.append(state)
+                    if x < TILE_X[0] and not departed:
+                        key(LEFT, False)
+                        departed = True
+                        print('left panel:', tick + 1, x, state)
+                if state in FALLING:
+                    assert departed and read('world_state') != 4, (tick, x, phases)
+                    assert phases == list(JOLT), phases
+                    assert shot().count((0, 0, 0)) > intact.count((0, 0, 0)) + 100
+                    print('gap after departure:', tick + 1, x)
+                    break
+            else:
+                raise AssertionError('leaving cancelled collapse')
 
             # Start a fresh level and land on the board's left edge. The
             # adjacent solid tile must not hold the Prince over the hole.
