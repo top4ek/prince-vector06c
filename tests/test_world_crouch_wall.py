@@ -457,22 +457,120 @@ def run(proc, port):
             write('world_end', (fall_cursor[f'world_fall_{side}_end'] & 255,
                                 fall_cursor[f'world_fall_{side}_end'] >> 8))
 
-        boot()
-        stage_fall(1, 199, 0, RIGHT_DIR, 'right', 2)
-        for _ in range(30):
-            frames(1)
-            if read('world_kid_combat') == HARD_BUMP:
-                break
-        else:
-            raise AssertionError('falling against a floored wall did not hard-bump')
-        assert read('world_row') == 0 and read('world_life') == 3
+        # MOV03: SEQTABLE standjump starts at 16, runjump at 34.
+        def wall_case(room, row, x, lane, action, phase=None, hold=False):
+            facing = RIGHT_DIR if lane == RIGHT else LEFT_DIR
+            target = symbol(f'walk_room_{room}')
+            restart_at(cmd, frames, listing, target, row, x, facing)
+            assert read_word('walk_room') == target and x_position() == x
+            previous = shot()
+            changes, poses = [], []
+            contact = None
+            strong = phase in (24, 25, 40, 41, 42)
+            if phase:
+                first, lead = (16, 0) if action == 'standing_jump' else (34, 8)
+                side = 'right' if lane == RIGHT else 'left'
+                base = symbol(re.search(rf'^{action}_{side} = (\w+)', scene, re.M)[1])
+            if action == 'step':
+                key(SHIFT)
+            key(lane)
+            for tick in range(1, 200):
+                if phase and tick in (lead + 1, lead + 5):
+                    key(UP, tick == lead + 1)
+                before = read_word('cursor')
+                motion = read('world_state')
+                frames(1)
+                pos, st, reaction, frame, story, life = state()
+                assert (story, life) == (row, 3), state()
+                assert (80 <= pos < 200 if lane == RIGHT else 104 <= pos < 248), state()
+                picture = shot()
+                if picture != previous:
+                    changes.append(tick)
+                    previous = picture
+                if action == 'brake':
+                    assert not reaction
+                    if st == 2 and motion != 2:
+                        key(lane, False)
+                    if st == 11 and contact is None:
+                        contact = tick
+                elif reaction:
+                    if contact is None:
+                        contact = tick
+                        if phase:
+                            assert motion == 3 and before == base + 5 * (phase - first), (
+                                room, action, x, before, base, phase)
+                        else:
+                            assert motion == (1 if action == 'step' else 2)
+                        if not hold:
+                            key(lane, False)
+                            key(SHIFT, False)
+                    assert reaction == (HARD_BUMP if strong else SOFT_BUMP), state()
+                    if not poses or frame != poses[-1]:
+                        poses.append(frame)
+                if contact and not st and not reaction:
+                    break
+            else:
+                raise AssertionError((room, action, x, state()))
+            if action != 'brake':
+                assert poses == list(range(14 if strong else 3)), poses
+            assert sum(t >= contact for t in changes) >= 2, changes
+            frames(24)
+            assert state() == (pos, 0, 0, 0, row, 3), state()
+            key(lane, False)
+            key(SHIFT, False)
+            print(f'MOV03 {room=} {action} X={x} {phase=} {hold=} '
+                  f'contact={contact} response={changes[0]} '
+                  f'gap={max(b-a for a, b in zip(changes, changes[1:]))}')
+
+        for room, row, lane, start, near in (
+                (1, 0, RIGHT, 120, 185), (18, 1, LEFT, 190, 130)):
+            wall_case(room, row, start, lane, 'brake')
+            wall_case(room, row, near, lane, 'step', hold=True)
+            wall_case(room, row, near, lane, 'run')
+        for action, right_cases, left_cases in (
+                ('standing_jump', ((160, 23), (150, 24), (146, 25), (140, 26)), ((140, 23),)),
+                ('jump', ((150, 39), (130, 40), (120, 41), (105, 42), (100, 43)),
+                 ((160, 39), (180, 40), (190, 41)))):
+            for hold in (False, True):
+                for x, phase in right_cases:
+                    wall_case(1, 0, x, RIGHT, action, phase, hold)
+                for x, phase in left_cases:
+                    wall_case(18, 1, x, LEFT, action, phase, hold)
+
+        # Stage each initial airborne pose, never the collision or its result.
+        for room, x, row, direction, side, drift in (
+                (1, 199, 0, RIGHT_DIR, 'right', 2),
+                (18, 115, 1, LEFT_DIR, 'left', -2)):
+            for phase in range(102, 107):
+                restart_at(cmd, frames, listing, symbol(f'walk_room_{room}'), row, x, direction)
+                stage_fall(room, x, row, direction, side, drift)
+                cursor = fall_cursor[f'world_fall_{side}'] + 5 * (phase - 102)
+                write('cursor', cursor.to_bytes(2, 'little'))
+                for tick in range(1, 31):
+                    frames(1)
+                    # The last pose hands off to the next story before
+                    # another horizontal step can make wall contact.
+                    if phase == 106:
+                        assert not read('world_kid_combat') and x_position() == x, state()
+                        if read('world_row') == row + 1:
+                            break
+                        continue
+                    if read('world_kid_combat'):
+                        assert read('world_kid_combat') == HARD_BUMP, state()
+                        break
+                else:
+                    raise AssertionError((side, phase, 'no fall transition'))
+                if phase == 106:
+                    print(f'MOV03 {side} staged fall {phase=} next story={tick}')
+                    continue
+                wait_idle()
+                assert state()[1:] == (0, 0, 0, row, 3), state()
+                print(f'MOV03 {side} staged fall {phase=} contact={tick}')
 
         for room, x, row, direction, side, drift in (
                 (1, 121, 1, RIGHT_DIR, 'right', 2),
-                (4, 108, 2, LEFT_DIR, 'left', -2)):
-            boot()
-            room_label = symbol(f'walk_room_{room}')
-            write('walk_room', (room_label & 255, room_label >> 8))
+                (18, 107, 1, LEFT_DIR, 'left', -2)):
+            restart_at(cmd, frames, listing, symbol(f'walk_room_{room}'), row, x, direction)
             stage_fall(room, x, row, direction, side, drift)
             start = x_position()
             bounced = False
@@ -481,15 +579,18 @@ def run(proc, port):
                 if read('world_fall_drift') == 0 and read('world_state') == 4:
                     bounced = True
                     stable = x_position()
-                    assert stable != start
+                    assert stable < start if drift > 0 else stable > start
                     break
             assert bounced, f'falling into the {side} wall did not bounce'
-            for _ in range(6):
+            for _ in range(30):
                 frames(1)
-                if read('world_state') == 4:
-                    assert read('world_fall_drift') == 0
-                    assert x_position() == stable, 'repeated bounce in place'
+                assert read('world_life') == 3 and not read('world_kid_combat')
+                assert read('world_fall_drift') == 0
+                assert x_position() == stable, 'repeated bounce in place'
+                if read('world_fall_depth') or read('world_state') != 4:
                     break
+            else:
+                raise AssertionError('wall arrested vertical motion')
 
         cmd(4)
 
