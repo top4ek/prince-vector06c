@@ -74,10 +74,8 @@ world_reset_guard:
 
 world_enter_combat_room:
     call world_room_index
-    inr a
-    sta world_slam_room      ; reuse the room number during gate release
     mov b,a
-    dcr a
+    inr b
     add a
     mov e,a
     mvi d,0
@@ -116,8 +114,11 @@ world_enter_guard_ready:
     lda world_kid_combat
     cpi world_dead
     jz world_enter_draw_health
-    xra a
-    sta world_kid_combat
+    ; Discard both the action and its blade phase on room entry.
+    lxi h,world_kid_combat
+    mvi m,0
+    inx h
+    mvi m,0
 world_enter_draw_health:
     lhld world_guard_slot
     inx h
@@ -1366,6 +1367,9 @@ world_room_drawn:
 ; Clear the slam hold for gates whose room, or the room on its right
 ; (which paints the seam patch of that gate), is now on screen.
 world_release_slam:
+    call world_room_index
+    inr a
+    sta world_slam_room
     lhld walk_room
     lxi d,world_rec_left
     dad d
