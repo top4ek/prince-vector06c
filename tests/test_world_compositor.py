@@ -73,12 +73,15 @@ def check_generated_overlaps():
                    if assets[key[0]].masks.get(key) is not None)
     bc, width, layers = build._patch_layer_frames(
         patches[art_key], assets[art_key[0]].masks[art_key])
+    strip_top, strip_height = correction_rect(decorated, descriptors, art_key)
     edited_frames = []
     edited = False
     for top, height, tones, alpha in layers:
         rows = [bytearray(row) for row in tones]
         if not edited:
             for row in range(height):
+                if not strip_top <= top + row < strip_top + strip_height:
+                    continue
                 for x in range(width * 8):
                     if alpha[row][x]:
                         rows[row][x] = (rows[row][x] + 1) & 3
@@ -93,9 +96,26 @@ def check_generated_overlaps():
     recoloured[art_key] = bytes((encoded[0], patches[art_key][1])) + encoded[2:]
     decorated_art, descriptors_art = build._prepare_world_overlaps(level, assets, recoloured)
     assert [key for key, _ in descriptors_art] == pair_keys
-    assert decorated_art[art_key] != decorated[art_key], \
-        'artwork edit did not regenerate the overlap strip'
-    print('Compositor generation: rectangle-derived strips, selectors and art updates: OK')
+    # The input stream itself changed; only compare appended corrections.
+    def strips(blobs, entries, key):
+        blob = blobs[key]
+        trailer = dict(entries)[key]
+        return blob[int.from_bytes(blob[trailer + 1:trailer + 3], 'little'):]
+
+    for key in pair_keys:
+        assert strips(decorated_art, descriptors_art, key) != strips(decorated, descriptors, key), key
+
+    # Duplicate the upper rectangle so the lower patch needs two neighbours.
+    lower, upper = pair_keys
+    third = (lower[0], next(i for i in range(30) if (lower[0], i) not in patches))
+    try:
+        build._prepare_world_overlaps(level, assets, {
+            lower: patches[lower], upper: patches[upper], third: patches[upper]})
+    except SystemExit as error:
+        assert str(error) == f'Patch {lower} overlaps more than one neighbour', error
+    else:
+        raise AssertionError('multi-neighbour overlap was silently accepted')
+    print('Compositor generation: geometry, selectors, art and multi-overlap rejection: OK')
 
 
 def run(proc, port):

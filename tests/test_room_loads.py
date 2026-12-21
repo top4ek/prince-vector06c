@@ -4,6 +4,8 @@ from pathlib import Path
 import shutil
 import tempfile
 
+from PIL import Image
+
 from tests.room_entry import enter_room_5, restart_at
 from tools import build, level1, profile_world, replay
 from tools.room_codec import pack_room
@@ -104,10 +106,15 @@ def check(session, text, addr, disk, level):
                 assert bool(calls) == bool(extra), (room, calls, extra)
                 series[-1][-1] = session.request(19)['frameNum']
 
+    captures = Path('build/room-loads')
+    captures.mkdir(exist_ok=True)
+
     def visible(room):
         assert series[-1][0] == room and series[-1][-1], series[-1]
-        pixels = session.frame()[2]
+        width, height, pixels = session.frame()
         assert pixels.count(pixels[:4]) < len(pixels) // 4, room
+        image = Image.frombytes('RGBA', (width, height), pixels)
+        image.convert('RGB').save(captures / f'{room:02}-{series[-1][-1]}.png')
         print(*series[-1], hashlib.sha256(pixels).hexdigest()[:16])
 
     def stage(room, row, x, direction):
@@ -120,8 +127,16 @@ def check(session, text, addr, disk, level):
     assert [entry[0] for entry in series] == [21, 5], series
     print('restart 21 0 235 4; Right + Up', series[0])
     visible(5)
-    for source, target, x, direction, key in ((2, 3, 225, 4, 39), (3, 2, 20, 1, 37)):
-        stage(source, 1, x, direction)
+    # One keyboard entry per destination where a crossing is reproducible.
+    # The 15 -> 10 entry runs off the bottom story; the others cross a side.
+    for source, target, row, x, key in (
+            (2, 3, 1, 225, 39), (3, 2, 1, 20, 37), (3, 9, 1, 229, 39),
+            (19, 4, 1, 229, 39), (20, 7, 1, 229, 39), (15, 10, 2, 135, 39),
+            (14, 11, 2, 229, 39), (15, 12, 0, 229, 39), (12, 15, 0, 21, 37),
+            (22, 16, 0, 229, 39), (23, 17, 1, 229, 39), (10, 19, 1, 229, 39),
+            (7, 20, 1, 21, 37), (17, 21, 0, 229, 39), (16, 22, 0, 21, 37),
+            (16, 23, 2, 229, 39)):
+        stage(source, row, x, 1 if key == 37 else 4)
         before = loads
         session.request(47, scancode=key, action=1)
         try:
