@@ -177,7 +177,7 @@ def _world_actor_actions(seq):
         ('standup', tuple(frame for frame, _, _ in standup)),
         ('bump', tuple(frame for frame, _, _ in bump)),
         ('hardbump', tuple(frame for frame, _, _ in hardbump)),
-        ('drink', (191, 193, 195, 197, 200, 203, 205, 201, 198)),
+        ('drink', (191, 193, 195, 197, 200, 203, 205, 205, 205, 205, 205, 201, 198)),
         ('fall', (102, 103, 104, 105, 106)),
         ('hang', (91,)),
         ('climb', (135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 118, 119)),
