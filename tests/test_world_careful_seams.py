@@ -26,6 +26,14 @@ def check(session, symbols, text, source, target, arrow, edge, outcome, renew):
     src = symbols.address(f'walk_room_{source}')
     dst = symbols.address(f'walk_room_{target}')
     restart_at(session.request, session.run_frames, text, src, 1, initial, direction)
+    if outcome == 'gap':
+        # The room 3 guard otherwise reaches the unarmed Prince during
+        # the first stride. Stage his X only, before any movement input.
+        slot = read('world_guard_slot', 2)
+        assert slot == symbols.address('world_guard_state') + 2 * (source - 1)
+        session.request(42, addr=slot, data=[24])
+        session.run_frames(30)
+        assert session.read(slot + 1, 1)[0] == 3
     previous = None
     changes = []
     trace = []
@@ -75,7 +83,13 @@ def check(session, symbols, text, source, target, arrow, edge, outcome, renew):
                     assert x in (initial, approach) and all(s[0] == source for _, s in trace), trace
             elif pressed is None:
                 assert room == src and state in (STEP, IDLE), trace
-                assert x == (edge if tested else initial), trace
+                # A retrace can split the stride commit (placement_dx)
+                # from world_careful_test. Require the probe by the next one.
+                if x == edge and not tested:
+                    assert state == STEP and trace[-1][0] == frame, trace
+                    assert trace[-2][1] == (source, initial, STEP, 0), trace
+                else:
+                    assert x == (edge if tested else initial), trace
             elif outcome == 'wall':
                 # Room 5 has no floor here, but its wall also bars entry.
                 assert room == src and x in (edge, 9) and state in (STEP, IDLE), trace
@@ -95,7 +109,7 @@ def check(session, symbols, text, source, target, arrow, edge, outcome, renew):
         keys(False)
     worst = max((b - a, a, b) for a, b in zip(changes, changes[1:]))
     print(f'{source}->{target} {outcome} release={released} press={pressed} '
-          f'worst visible gap={worst} {trace}')
+          f'first change={changes[1]} worst visible gap={worst} {trace}')
 
 
 def main():
