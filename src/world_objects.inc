@@ -390,7 +390,14 @@ world_guard_ai:
     call world_combat_distance
     ; AUTO.S EnGarde, program 0 (both LEVEL1 guards).
     cpi world_armed_min
+    jnc world_guard_in_range
+    cpi world_unarmed_min
     jc world_guard_close
+    lda world_kid_combat
+    ora a
+    jnz world_guard_close
+    jmp world_guard_attack_start
+world_guard_in_range:
     cpi world_contact_max + 1
     jnc world_guard_far
     lda world_kid_combat

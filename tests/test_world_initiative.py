@@ -16,14 +16,16 @@ def decisions(session, addr, text, room, row, sign):
 
     x = 140
     facing = 4 if sign > 0 else 1
-    restart_at(session.request, session.run_frames, text, addr(f'walk_room_{room}'), row, x, facing)
+    restart_at(session.request, session.run_frames, text, addr(f'walk_room_{room}'), row, 76, facing)
     session.run_frames(30)
+    session.request(42, addr=addr('placement_dx'), data=[(x - 159) % 256])
     assert int.from_bytes(session.read(addr('walk_room'), 2), 'little') == addr(f'walk_room_{room}')
     slot = int.from_bytes(session.read(addr('world_guard_slot'), 2), 'little')
     # Stage only the initial state of each decision. Rolls straddle strikeprob[0]
     # and advprob[0]; a back turned at close quarters selects DoRetreat.
     for gap, roll, armed, turned, expected in (
-        (19, 255, True, False, ADVANCE), (19, 255, False, True, RETREAT),
+        (19, 255, True, False, ADVANCE), (12, 255, False, True, RETREAT),
+        (13, 255, False, False, ATTACK),
         (20, 74, True, False, ATTACK), (40, 75, True, False, READY),
         (48, 74, True, False, ATTACK), (48, 255, False, False, ATTACK),
         (49, 254, True, False, ADVANCE), (59, 255, True, False, READY),
