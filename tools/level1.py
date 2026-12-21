@@ -777,21 +777,14 @@ def _sword_patch(pixels, byte_col, top, width=4, height=18):
     present = _frame_from_screen(pixels, byte_col, top, width, height)
     changed = bytearray(pixels)
     left = byte_col * 8
-    right = min(256, left + width * 8)
-    counts = {}
-    for y in range(top, top + height):
-        for x in range(left, right):
-            counts[changed[y * 256 + x]] = counts.get(changed[y * 256 + x], 0) + 1
-    fill = max(counts, key=counts.get)
-    # The sword is a dark horizontal shape on the last few floor rows.  Keep
-    # the tile's left edge, then paint the weapon rows with floor tone so the
-    # picked-up state does not leave a grey slab or a ghost blade.
-    for y in range(top, top + height):
-        weapon = sum(1 for x in range(left + 4, right)
-                     if changed[y * 256 + x] in (1, 2))
-        if weapon > 2:
-            for x in range(left + 4, right):
-                changed[y * 256 + x] = fill
+    # Blade and raised hilt span four raster lines. Copy the clear floor
+    # above them, preserving the decoration in the adjacent patch byte.
+    landing = top + 12
+    above = (landing - 1) * SCREEN_SIZE + left
+    floor = pixels[above:above + TILE_WIDTH]
+    for y in range(landing, landing + 4):
+        start = y * SCREEN_SIZE + left
+        changed[start:start + TILE_WIDTH] = floor
     absent = _frame_from_screen(changed, byte_col, top, width, height)
     return _patch(3, byte_col, top, width, height, (present, absent))
 
@@ -1185,7 +1178,7 @@ def build_room_asset(room, inherited=(), incoming=()):
                       EXIT_DOOR_WIDTH, 64 - EXIT_ARCH_TOP - EXIT_ARCH_BOTTOM))
     for pickup in room.swords:
         byte_col = (ROOM_X + TILE_WIDTH * pickup.col) // 8
-        top = ROOM_TOP + ROW_HEIGHT * pickup.row + FLOOR_Y_SHIFT + 40
+        top = ROOM_TOP + ROW_HEIGHT * pickup.row + LANDING_Y - 12
         patches[(room.number, pickup.block)] = _sword_patch(pixels, byte_col, top)
         rects.append((byte_col * 8, top, 32, 18))
     for loose in room.loose:
