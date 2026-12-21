@@ -14,7 +14,9 @@ READY, ATTACK, HURT = 1, 3, 5
 def duel(session, symbols, text, edges):
     addr = symbols.address
     start(session, symbols, text, 1, 0, 0)
-    restart_at(session.request, session.run_frames, text, addr('walk_room_3'), 1, 146, 4)
+    # Do not let the guard start a lethal unarmed strike during room loading.
+    restart_at(session.request, session.run_frames, text, addr('walk_room_3'), 1, 100, 4)
+    session.request(42, addr=addr('placement_dx'), data=[(146 - 159) % 256])
     session.request(42, addr=addr('world_sword'), data=[1])
     session.request(42, addr=addr('world_kid_combat'), data=[READY])
     action = addr('world_kid_combat')

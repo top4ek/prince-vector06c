@@ -19,7 +19,8 @@ def step(session, addr, text, room, x, sign, forward, gap, allowed):
     key = 39 if (sign == 1) == forward else 37
     target = x + sign * (10 if forward else -9) if allowed else x
     row = 1 if room == 3 else 0
-    restart_at(session.request, session.run_frames, text, addr(f'walk_room_{room}'), row, 140, facing)
+    # Load outside striking range before placing the two fighters.
+    restart_at(session.request, session.run_frames, text, addr(f'walk_room_{room}'), row, 100, facing)
     session.run_frames(30)  # finish the initial room draw before staging the duel
     assert int.from_bytes(session.read(addr('walk_room'), 2), 'little') == addr(f'walk_room_{room}')
     slot = int.from_bytes(session.read(addr('world_guard_slot'), 2), 'little')
