@@ -34,7 +34,8 @@ Changing stories within a room does not require a disk read.
 | **Shift + ← / →** | Take a careful step. At a bare edge, the Prince tests the gap once; release and press again to step off deliberately. |
 | **↑** | Jump straight up or enter an open doorway. Hold **↑** or **Shift** to catch a reachable ledge during a jump or fall. |
 | **← / → + ↑** | Jump sideways, or jump farther if already running. |
-| **↓** | Crouch on solid ground; step off a ledge when facing it, or climb down to hang when facing away from a reachable ledge. Pick up the sword or drink a potion when close enough. |
+| **↓** | Crouch on solid ground; step off a ledge when facing it, or climb down to hang when facing away from a reachable ledge. |
+| **Shift** | Press while standing or crouching on an item or facing it from the adjacent tile to take the sword or drink a potion. You need solid footing. Release and press again for another item. |
 | **While hanging** | Hold **Shift** to stay on the ledge, press **↑** to pull up, or release **Shift** or press **↓** again to let go. |
 | **In combat** | Use **← / →** to step, **Shift** to strike, **Ctrl** to parry, and **↓** to put away the sword. |
 | **Ctrl + ↓** | Restart the level, including after defeat or completion. |

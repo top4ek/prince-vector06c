@@ -1,4 +1,4 @@
-"""Exercise the level 1 health flask with the boot disk and real ↓ input."""
+"""Exercise the level 1 health flask with the boot disk and real Shift input."""
 import re
 import socket
 import struct
@@ -67,12 +67,13 @@ def run(port):
             write('world_row', 2)
             write('world_band_base', 17)
             write('placement_dx', (90 - 159) % 256)
+            write('walk_direction', 1)
             write('world_life', 1)
             frames(12)
-            assert read('world_life') == b'\x01', 'flask was consumed without ↓'
-            cmd(47, scancode=40, action=1)
+            assert read('world_life') == b'\x01', 'flask was consumed without Shift'
+            cmd(47, scancode=160, action=1)
             frames(5)
-            cmd(47, scancode=40, action=0)
+            cmd(47, scancode=160, action=0)
             assert read('world_life') == b'\x01', 'healed before drinking'
             frames(100)
             assert read('world_life') == b'\x02', 'drinking did not restore one life'
@@ -96,4 +97,4 @@ if __name__ == '__main__':
         finally:
             if proc.poll() is None:
                 proc.terminate()
-    print('Flask: colored sprite, no automatic pickup, drink on ↓ and clean removal: OK')
+    print('Flask: colored sprite, no automatic pickup, drink on Shift and clean removal: OK')
