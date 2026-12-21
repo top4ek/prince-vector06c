@@ -74,8 +74,10 @@ world_reset_guard:
 
 world_enter_combat_room:
     call world_room_index
+    inr a
+    sta world_slam_room      ; reuse the room number during gate release
     mov b,a
-    inr b
+    dcr a
     add a
     mov e,a
     mvi d,0
@@ -1364,9 +1366,6 @@ world_room_drawn:
 ; Clear the slam hold for gates whose room, or the room on its right
 ; (which paints the seam patch of that gate), is now on screen.
 world_release_slam:
-    call world_room_index
-    inr a
-    sta world_slam_room
     lhld walk_room
     lxi d,world_rec_left
     dad d

@@ -3232,6 +3232,9 @@ pair_main_hi:
     push h
 pair_target:
     lxi h,0
+.if WORLD
+    mov a,b
+.endif
 .if !WORLD
 pair_lo:
     mvi a,0
@@ -3240,13 +3243,10 @@ pair_lo:
 pair_write:
     jmp pair_copy
 pair_mask:
-.if WORLD
-    ora b                   ; A and C still hold the high plane
-.endif
 .if !WORLD
     mov b,a
-    ora c
 .endif
+    ora c
     cma
     push psw
     ana m
@@ -3267,12 +3267,7 @@ pair_mask:
     jmp pair_advance
 .endif
 pair_copy:
-.if WORLD
-    mov m,b
-.endif
-.if !WORLD
     mov m,a
-.endif
     mov a,l
 .if WALK_PROBE
     xri 80h
