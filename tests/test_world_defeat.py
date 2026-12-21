@@ -1,0 +1,109 @@
+"""CBT15: lose the last HP mid-strike, hold Shift and restart from death."""
+import shutil
+import tempfile
+from pathlib import Path
+
+from tests.room_entry import restart_at
+from tools import replay
+from tools.profile_world import boot, start
+
+SHIFT, CTRL, DOWN, RIGHT = 160, 162, 40, 39
+READY, ATTACK, DEAD = 1, 3, 6
+
+
+def defeat(session, symbols, text):
+    addr = symbols.address
+
+    def read(name, size=1):
+        return session.read(addr(name), size)
+
+    def snapshot():
+        # Persistent room data ends before the per-draw patch cache.
+        return {name: read(name, size) for name, size in (
+            ('walk_room', 2), ('world_row', 1), ('placement_dx', 1),
+            ('walk_direction', 1), ('world_state', 1), ('world_exit_open', 1),
+            ('world_guard_action', 4), ('world_sword', 5),
+            ('world_guard_state', addr('world_patch_shown') - addr('world_guard_state')),
+        )}
+
+    def key(code, pressed):
+        session.request(47, scancode=code, action=int(pressed))
+
+    cold = snapshot()
+    assert cold['world_sword'] == bytes([0, 3, 0, 0, 0])
+    cold_display = session.frame()[2]
+    restart_at(session.request, session.run_frames, text, addr('walk_room_3'), 1, 100, 4)
+    session.run_frames(30)
+    # The guard starts one pose ahead. Dirty a flask and a guard slot so
+    # preserving the previous session cannot pass the cold-entry comparison.
+    guard = int.from_bytes(read('world_guard_slot', 2), 'little')
+    session.request(42, addr=guard, data=[188, 2])
+    for name, value in dict(placement_dx=0, world_sword=1, world_life=1,
+                            world_kid_combat=READY, world_guard_action=ATTACK,
+                            world_guard_frame=0, world_flask_state=1).items():
+        session.request(42, addr=addr(name), data=[value])
+
+    session.request(110)
+    previous = session.frame()[2]
+    changes, phases, events = [], [], set()
+    struck = False
+    key(SHIFT, True)
+    for frame in range(1, 81):
+        if frame == 30:
+            key(RIGHT, True)
+        session.request(8)
+        events.update(o['text'].split()[0] for o in session.request(110).get('overlays', []))
+        hp, action, phase = read('world_life', 3)
+        if hp:
+            struck = True
+            assert not phases and hp == 1 and action == ATTACK, (frame, hp, action)
+        else:
+            assert action == DEAD and read('placement_dx') == b'\0', (frame, action)
+            if not phases or phase != phases[-1]:
+                phases.append(phase)
+        assert session.read(guard, 2) == bytes([188, 2]), frame
+        pixels = session.frame()[2]
+        if pixels != previous:
+            changes.append(frame)
+            previous = pixels
+    assert struck and phases == list(range(6)), phases
+    assert read('world_guard_action', 2) == bytes([READY, 0])
+    assert events == {'combat'}, events
+    worst = max(b - a for a, b in zip(changes, changes[1:]))
+    print('Shift response', changes[0], 'worst interval', worst, 'display changes', changes)
+    assert changes[0] <= 8 and worst <= 7
+
+    key(RIGHT, False)
+    key(CTRL, True)
+    key(DOWN, True)
+    session.run_frames(20)
+    for code in (DOWN, CTRL, SHIFT):
+        key(code, False)
+    # As at cold boot, let the opening gate and raised spikes settle.
+    session.run_frames(200)
+    after = snapshot()
+    assert after == cold, [name for name in cold if after[name] != cold[name]]
+    assert session.frame()[2] == cold_display, 'restart display differs from cold entry'
+    print('Death phases', phases, 'Ctrl+Down restored cold entry')
+
+
+def main():
+    text = replay.DEFAULT_LISTING.read_text()
+    symbols = replay.Listing(text)
+    with tempfile.TemporaryDirectory() as temp:
+        disk = shutil.copyfile(replay.DEFAULT_DISK, Path(temp) / 'prince.fdd')
+        script = Path(temp) / 'reads.lua'
+        script.write_text(f'''
+local pc = GetPC()
+if pc == {symbols.address('fdd_read')} then DrawText(1, 'read ' .. GetCC(), 0, 0)
+elseif pc == {symbols.address('world_combat_tick')} then DrawText(2, 'combat ' .. GetCC(), 0, 0) end
+''')
+        with boot(disk) as session:
+            start(session, symbols, text, 1, 0, 0)
+            session.request(51, data=True)
+            session.request(84, name='reads', path=str(script), active=True)
+            defeat(session, symbols, text)
+
+
+if __name__ == '__main__':
+    main()
