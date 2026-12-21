@@ -2071,6 +2071,11 @@ on_retrace:
     lda world_edge
     ora c
     sta world_edge
+    mov a,c
+    ani 20h
+    jz world_no_pickup_edge
+    sta world_pickup_edge
+world_no_pickup_edge:
     mov a,b
     ani 48h
     cpi 48h

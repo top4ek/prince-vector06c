@@ -29,7 +29,9 @@ world_reset_combat:
     sta world_sword
     sta world_kid_combat
     sta world_kid_frame
+    sta world_pickup_edge
     lxi h,0
+    shld world_pending_item
     shld world_guard_action   ; action, frame
     shld world_guard_wait     ; wait, seed
     sta world_sheathed
@@ -230,8 +232,7 @@ world_actor_record:
     dad d
     ret
 
-; A new crouch picks the sword up only at its actual tile. With a drawn
-; sword the same key sheathes it; it cannot re-engage until leaving range.
+; Only a fresh action edge can reserve an item. Down remains a stance.
 world_combat_input:
     lda world_kid_combat
     cpi world_dead
@@ -240,38 +241,117 @@ world_combat_input:
     jz world_duel_input
     ora a
     jnz world_lock_input
+    call world_pickup_pressed
+    jz world_check_down
+    call world_try_item
+    rc
+world_check_down:
     lda walk_held
     ani 8
-    rz
-    lda world_row
-    cpi world_sword_row
-    jnz world_crouch_input
-    call world_room_index
-    cpi world_sword_room - 1
-    jnz world_crouch_input
-    lda world_sword
+    jnz world_start_crouch
+    ret
+
+; The ISR can see Shift after world_tick but before world_finish_hl
+; clears movement edges. Drain this latch once per pose, even in air.
+world_pickup_edge: .db 0
+world_pickup_key: .db 0
+world_pickup_pressed:
+    lda world_pickup_key
     ora a
-    jnz world_crouch_input
-    lda placement_dx
-    adi walk_anchor - world_sword_x + 14
-    cpi 29
-    jnc world_crouch_input
-    mvi a,1
-    sta world_sword
+    ret
+
+; CTRL.S TryPickup: search underfoot, then one block forward. Keep
+; the item state pointer until pose 109 has actually been displayed.
+world_pending_item: .dw 0
+world_try_item:
+    call world_anchor_x
+    cpi TILE_ORIGIN
+    jc world_no_item
+    cpi TILE_ORIGIN + 10*TILE_WIDTH
+    jnc world_no_item
+    mvi c,TILE_ORIGIN + TILE_WIDTH/2
+    sui TILE_ORIGIN
+world_item_column:
+    sui TILE_WIDTH
+    jc world_item_here
+    mov b,a
+    mov a,c
+    adi TILE_WIDTH
+    mov c,a
+    mov a,b
+    jmp world_item_column
+world_item_here:
+    mov a,c
+    push psw
+    call world_item_at
+    pop b
+    mov a,b
+    jnc world_item_ahead
+    ; Underfoot: CTRL.S backs up a whole block before aligning.
+    push h
+    push psw
+    mvi a,(-TILE_WIDTH) & 255
+    call world_fwd_to_screen
+    mov c,a
+    call world_anchor_x
+    add c
+    call world_probe_step_floor
+    pop b
+    pop h
+    rnc
+    mov a,b
+    jmp world_item_position
+world_item_ahead:
+    mov c,a
+    mvi a,TILE_WIDTH
+    call world_fwd_to_screen
+    add c
+    push psw
+    call world_item_at
+    pop b
+    rnc
+    lda world_kid_combat
+    cpi world_crouch
+    jz world_take_item
+    mov a,b
+world_item_position:
+    push h
+    mov c,a
+    ; Align just outside the item block; crouch advances five pixels.
+    mvi a,TILE_WIDTH/2 + 5
+    call world_fwd_to_screen
+    mov b,a
+    mov a,c
+    sub b
+    push psw
+    call world_probe_step_floor
+    pop b
+    pop h
+    rnc
+    mov a,b
+    sui walk_anchor
+    sta placement_dx
+    lda world_kid_combat
+    cpi world_crouch
+    jz world_take_item
+    shld world_pending_item
+    jmp world_start_crouch
+
+world_take_item:
+    mvi m,1
+    lxi d,world_sword
+    mov a,h
+    cmp d
+    jnz world_take_flask
+    mov a,l
+    cmp e
+    jnz world_take_flask
     call world_draw_objects
     mvi a,world_pickup
     jmp world_start_kid_action
-world_crouch_input:
-    call world_find_flask
-    jnc world_empty_crouch
-    mov a,m
-    ora a
-    jnz world_empty_crouch
-    mvi m,1                  ; erase before the next sprite commit
+world_take_flask:
     mvi a,world_drink
     jmp world_start_kid_action
-world_empty_crouch:
-    jmp world_start_crouch
 
 world_duel_input:
     lda world_keys
@@ -586,6 +666,21 @@ world_crouch_end_crawl:
     mvi a,2
     sta world_kid_frame
 world_crouch_hold:
+    lhld world_pending_item
+    mov a,h
+    ora l
+    jz world_crouch_button
+    xchg
+    lxi h,0
+    shld world_pending_item
+    xchg
+    jmp world_take_item
+world_crouch_button:
+    call world_pickup_pressed
+    jz world_crouch_down
+    call world_try_item
+    rc
+world_crouch_down:
     lda walk_held
     ani 8
     jz world_standup_start
@@ -1574,8 +1669,15 @@ world_time_tick_done:
     ret
 
 world_tick:
+    ; Movement and combat retain their original sampling windows.
     lda world_edge
     sta world_keys
+    di
+    lda world_pickup_edge
+    sta world_pickup_key
+    xra a
+    sta world_pickup_edge
+    ei
     call world_time_tick
     call world_decay_gates
     call world_tick_spikes
@@ -2048,19 +2150,35 @@ world_loose_slot:
     lxi d,world_loose_state
     jmp world_object_lookup
 
-world_find_flask:
-    lda placement_dx
-    adi walk_anchor
+; A = block centre. Return carry and HL = unconsumed item state.
+world_item_at:
+    cpi TILE_ORIGIN
+    jc world_no_item
+    cpi TILE_ORIGIN + 10*TILE_WIDTH
+    jnc world_no_item
+    cpi world_sword_x
+    jnz world_item_flask
+    lda world_row
+    cpi world_sword_row
+    jnz world_item_flask_center
+    call world_room_index
+    cpi world_sword_room - 1
+    lxi h,world_sword
+    jz world_item_available
+world_item_flask_center:
+    mvi a,world_sword_x
+world_item_flask:
     call world_find_flask_at
-    rc
-    ; The bottle sits at the right lip of its tile; kneeling just beyond
-    ; that lip can reach it without standing back on its logical block.
-    lda placement_dx
-    adi walk_anchor
-    cpi TILE_ORIGIN + 8
-    cmc
     rnc
-    sui 8
+world_item_available:
+    mov a,m
+    ora a
+    rnz
+    stc
+    ret
+world_no_item:
+    ora a
+    ret
 world_find_flask_at:
     mov d,a
     lda world_row
