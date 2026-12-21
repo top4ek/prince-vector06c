@@ -7,8 +7,7 @@
 ;
 ;   00h      intact and weight-bearing
 ;   03h..06h rattled by a landing on the same story; still solid
-;   10h      contact jolt latched; the first visible step is 11h
-;   11h..16h contact jolt; still solid
+;   11h..19h contact phases 1..9; still solid until phase 10
 ;   21h..26h the board has left the surface: no support, no passage
 ;   0ffh     hole; the board is gone and rubble rests on the lower lip
 ;
@@ -24,10 +23,11 @@
 ; and the artwork in level1._loose_patch (0 intact, 1..6 falling,
 ; 7 hole with rubble on the real support, 8/9 rattle).
 
-; Share the step counter's end value without shortening contact or fall.
-world_loose_steps = 6
-world_loose_rattle_state = world_loose_steps - 4 + 1  ; MOVER.S wiggletime
-world_loose_jolt_base = 010h       ; after ani 0f0h; first step 011h
+world_loose_rattle_state = 3
+world_loose_rattle_last = world_loose_rattle_state + 4 - 1
+world_loose_jolt_base = 010h
+world_loose_detach = 10            ; MOVER.S loosetimer
+world_loose_fall_last = 026h
 world_loose_fall_base = 020h       ; after ani 0f0h; first step 021h
 world_loose_fall_state = 021h      ; first visible falling step
 world_loose_hole_state = 0ffh
@@ -49,17 +49,9 @@ world_trigger_loose:
     call world_loose_slot
     rnc
     mov a,m
-    ora a
-    jz world_loose_contact
-    cpi world_loose_hole_state
-    rz
-    ani 0f0h
     cpi world_loose_jolt_base
-    rz
-    cpi world_loose_fall_base
-    rz
-world_loose_contact:
-    mvi m,world_loose_jolt_base
+    rnc                     ; repeated pressure cannot restart the timer
+    mvi m,world_loose_jolt_base + 1
     ret
 
 ; A = tile index, carry iff the board no longer holds the Prince.
@@ -104,18 +96,15 @@ world_loose_step:
     jz world_loose_step_next
     cpi world_loose_hole_state
     jz world_loose_step_next
-    ani 0fh
-    cpi world_loose_steps
-    jnc world_loose_step_end
-    inr m                   ; low nibble 0..3 -> next step
+    cpi world_loose_jolt_base + world_loose_detach - 1
+    jz world_loose_step_drop
+    cpi world_loose_fall_last
+    jz world_loose_step_hole
+    cpi world_loose_rattle_last
+    jz world_loose_step_end
+    inr m
     jmp world_loose_step_next
 world_loose_step_end:
-    mov a,m
-    ani 0f0h
-    cpi world_loose_jolt_base
-    jz world_loose_step_drop
-    cpi world_loose_fall_base
-    jz world_loose_step_hole
     mvi m,0                 ; rattle over, board sits back down
     jmp world_loose_step_next
 world_loose_step_drop:
