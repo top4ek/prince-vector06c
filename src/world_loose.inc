@@ -6,7 +6,7 @@
 ; object patches.
 ;
 ;   00h      intact and weight-bearing
-;   01h..06h rattled by a landing on the same story; still solid
+;   03h..06h rattled by a landing on the same story; still solid
 ;   10h      contact jolt latched; the first visible step is 11h
 ;   11h..16h contact jolt; still solid
 ;   21h..26h the board has left the surface: no support, no passage
@@ -24,12 +24,13 @@
 ; and the artwork in level1._loose_patch (0 intact, 1..6 falling,
 ; 7 hole with rubble on the real support, 8/9 rattle).
 
-world_loose_rattle_state = 01h
+; Share the step counter's end value without shortening contact or fall.
+world_loose_steps = 6
+world_loose_rattle_state = world_loose_steps - 4 + 1  ; MOVER.S wiggletime
 world_loose_jolt_base = 010h       ; after ani 0f0h; first step 011h
 world_loose_fall_base = 020h       ; after ani 0f0h; first step 021h
 world_loose_fall_state = 021h      ; first visible falling step
 world_loose_hole_state = 0ffh
-world_loose_steps = 6
 world_loose_hole_frame = 7
 world_loose_rattle_frame = 8
 

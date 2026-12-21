@@ -122,28 +122,46 @@ def run(proc, port):
         try:
             # Jump on the solid neighbour; the nearby board must rattle
             # visibly and settle without losing its support.
-            place(188, 2)
+            place(204, 2)
+            # Keep the jumping sprite out of the control strip. Include the
+            # full neighbouring cells below its feet and the pillar at left.
+            def strip(frame):
+                return (crop(frame, (128, 152), TILE_Y)
+                        + crop(frame, (176, 184), TILE_Y)
+                        + crop(frame, (184, 200), (235, 246))
+                        + crop(frame, (152, 158), (222, 228))
+                        + crop(frame, (175, 176), (242, 246)))
+
+            before = strip(cmd(-3))
+            resting_tile = shot()
             assert board() == 0, board()
             key(UP)
-            frames(16)
-            key(UP, False)
-            seen = []
-            started = False
-            for _ in range(160):
+            phases = []
+            pictures = []
+            for tick in range(160):
+                if tick == 16:
+                    key(UP, False)
                 frames(1)
                 state = board()
+                frame = cmd(-3)
+                assert strip(frame) == before, f'masonry moved at retrace {tick + 1}'
+                current = crop(frame)
                 if state:
-                    started = True
-                if started:
-                    seen.append((state, tuple(shot())))
-                if started and state == 0:
-                    break
-            assert started, 'landing beside the board did not make it rattle'
-            assert not any(s in FALLING or s == HOLE for s, _ in seen), 'rattle collapsed the board'
-            assert len({img for _, img in seen}) > 1, 'rattle is not visible'
-            assert seen[-1][0] == 0, f'rattle did not settle: {seen[-1][0]}'
+                    assert state < 0x10 and read('world_state') == 0, (tick, state)
+                    if not phases or phases[-1] != state:
+                        phases.append(state)
+                if phases:
+                    lip = crop(frame, (164, 174), (240, 246))
+                    if not pictures or pictures[-1] != lip:
+                        pictures.append(lip)
+                    if not state and current == resting_tile:
+                        break
+            assert len(phases) == 4, phases
+            assert state == 0 and current == resting_tile, 'rattle did not settle cleanly'
+            assert len(pictures) >= 5, 'missing visible rattle phases'
 
             # --- Contact: walk onto the board, stop on it, let it give way.
+            place(188, 2)
             intact = shot()
             samples = []
             key(LEFT)
@@ -193,9 +211,8 @@ def run(proc, port):
             # (y=150). Its fragments span the strip and alternate stone tones.
             debris = crop(cmd(-3), TILE_X, (148, 150))
             chips = [x for x in range(24) if debris[24 + x] == (128, 128, 128)]
-            # The crouch entry shifts the Prince forward; his feet now cover
-            # the middle fragments, leaving the first three and rightmost.
-            assert chips == [2, 5, 8, 20], f'no chips on the lower walkway: {chips}'
+            # Only the chips not covered by the falling sprite are visible.
+            assert chips == [2, 8, 11, 20], f'wrong chips on the lower walkway: {chips}'
 
             # Start a fresh level and land on the board's left edge. The
             # adjacent solid tile must not hold the Prince over the hole.
