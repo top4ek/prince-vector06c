@@ -169,7 +169,7 @@ def _world_actor_actions(seq):
         ('ready', (171,)),
         ('draw', (207, 208, 209, 210, 158, 170)),
         ('attack', (168, 151, 152, 153, 154, 155, 156, 157)),
-        ('block', (169, 150)),
+        ('block', (169, 150, 161, 162)),
         ('hurt', (172, 173, 174, 156, 157)),
         ('dead', (179, 180, 181, 182, 183, 185)),
         ('pickup', (107, 108, 109, 229, 229, 230, 231, 232, 233, 234, 239, 240, 133, 134)),
@@ -193,6 +193,9 @@ def _world_actor_actions(seq):
                     if name == 'climb' and i >= 6 else
                     (frame, 159, direction, hang_dy) if name in ('hang', 'climb') else
                     (frame, 159, direction) for i, frame in enumerate(frames))
+    for direction in (1, -1):
+        yield 'blocked', True, direction, tuple(
+            (frame, 159, direction) for frame in (167, 155, 156, 157))
     for name, end in (('advance', 'fastadvance'), ('retreat', 'strike')):
         for is_enemy in ((False, True) if name == 'advance' else (False,)):
             for direction in (1, -1):

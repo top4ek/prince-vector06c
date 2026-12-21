@@ -3196,7 +3196,12 @@ pair_main_lo:
     pop psw
     ora c
 .endif
+.if WORLD
+    mov b,a                 ; inline rotations leave B free for the low plane
+.endif
+.if !WORLD
     sta pair_lo + 1
+.endif
     ldax d
     inx d
 .if WORLD
@@ -3227,13 +3232,20 @@ pair_main_hi:
     push h
 pair_target:
     lxi h,0
+.if WORLD
+    mov a,b
+.endif
+.if !WORLD
 pair_lo:
     mvi a,0
+.endif
 .if !WALK_PROBE || WORLD
 pair_write:
     jmp pair_copy
 pair_mask:
+.if !WORLD
     mov b,a
+.endif
     ora c
     cma
     push psw
