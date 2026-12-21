@@ -29,10 +29,9 @@ world_reset_combat:
     sta world_sword
     sta world_kid_combat
     sta world_kid_frame
-    sta world_guard_action
-    sta world_guard_frame
-    sta world_guard_wait
-    sta world_guard_seed
+    lxi h,0
+    shld world_guard_action   ; action, frame
+    shld world_guard_wait     ; wait, seed
     sta world_sheathed
     sta world_keys
     mvi a,3
@@ -151,19 +150,15 @@ world_compose_guard:
     mov c,a
     lda world_guard_row
     sub c
-    jnz world_compose_other_row
-    xra a
-    jmp world_compose_guard_at_y
-world_compose_other_row:
+    jz world_compose_guard_at_y
     cpi 255
     rnz                    ; one story above can fall inside the current band
     mvi a,-world_row_stride & 255
 world_compose_guard_at_y:
-    mov c,a
-    lda placement_dy
-    push psw
-    mov a,c
-    sta placement_dy
+    lxi h,placement_dy
+    mov c,m
+    mov m,a
+    push b
     lda world_guard_frame
     mov c,a
     lda world_guard_dir
@@ -176,7 +171,8 @@ world_compose_guard_at_y:
     mov c,a
     pop h
     call place_actor
-    pop psw
+    pop b
+    mov a,c
     sta placement_dy
     ret
 
