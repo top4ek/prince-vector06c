@@ -197,7 +197,7 @@ def _world_actor_actions(seq):
         yield 'blocked', True, direction, tuple(
             (frame, 159, direction) for frame in (167, 155, 156, 157))
     for name, end in (('advance', 'fastadvance'), ('retreat', 'strike')):
-        for is_enemy in ((False, True) if name == 'advance' else (False,)):
+        for is_enemy in (False, True):
             for direction in (1, -1):
                 poses = phases(seq, name + '\n', end + '\n', 0, -direction, timeline=True)
                 yield name, is_enemy, direction, tuple(

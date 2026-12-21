@@ -17,7 +17,6 @@ world_standup = 13
 world_bump = 14
 world_hardbump = 15
 world_strike_frame = 4
-world_reach = 29             ; guard decision distance, not blade contact
 ; AUTO.S: 12..28 (8..28 off guard). Vector anchors are cell-centred;
 ; round their separation to the nearest logical unit, 14 per 24 pixels.
 world_armed_min = 20
@@ -33,6 +32,7 @@ world_reset_combat:
     sta world_guard_action
     sta world_guard_frame
     sta world_guard_wait
+    sta world_guard_seed
     sta world_sheathed
     sta world_keys
     mvi a,3
@@ -388,17 +388,67 @@ world_guard_ai:
     rc
     mvi m,0
     call world_combat_distance
-    cpi world_reach + 1
-    jc world_guard_attack_start
+    ; AUTO.S EnGarde, program 0 (both LEVEL1 guards).
+    cpi world_armed_min
+    jc world_guard_close
+    cpi world_contact_max + 1
+    jnc world_guard_far
+    lda world_kid_combat
+    ora a
+    jz world_guard_attack_start
+    cpi world_attack
+    jnz world_guard_roll
+    lda world_kid_frame
+    cpi 2
+    rc                       ; do not start a strike into a windup
+world_guard_roll:
+    call world_guard_random
+    cpi 75                   ; strikeprob[0]
+    rnc
+    jmp world_guard_attack_start
+world_guard_far:
+    cpi 60                   ; 35 logical units: advance safely
+    jnc world_guard_forward
+    lda world_kid_combat
+    ora a
+    jz world_guard_forward
+    call world_guard_random
+    cpi 255                  ; advprob[0]
+    rz
+    jmp world_guard_forward
+world_guard_close:
+    lda walk_direction
+    mov b,a
+    lda world_guard_dir
+    cmp b
+    jnz world_guard_forward
+    mvi b,-9 & 255
+    mvi a,world_retreat
+    jmp world_check_guard_step
+world_guard_forward:
     mvi b,10
+    mvi a,world_step_forward
+world_check_guard_step:
+    push psw
     lda world_guard_dir
     call world_direct_step
     lhld world_guard_slot
     mov a,m
     call walkable_step
+    pop b
     rnc
-    mvi a,world_step_forward
+    mov a,b
     jmp world_start_guard_action
+; Full-period byte sequence, advanced only on probabilistic decisions.
+world_guard_random:
+    lxi h,world_guard_seed
+    mov a,m
+    add a
+    add a
+    add m
+    inr a
+    mov m,a
+    ret
 world_guard_attack_start:
     mvi a,world_attack
 world_start_guard_action:
@@ -780,8 +830,11 @@ world_end_guard_move:
     rc
     lda world_guard_action
     cpi world_step_forward
-    jnz world_end_guard_ready
+    jc world_end_guard_ready
     mvi b,10
+    jz world_guard_commit
+    mvi b,-9 & 255
+world_guard_commit:
     lda world_guard_dir
     call world_direct_step
     lhld world_guard_slot
@@ -1226,6 +1279,7 @@ world_guard_art:
     .dw world_guard_hurt_left,world_guard_hurt_right
     .dw world_guard_dead_left,world_guard_dead_right
     .dw world_guard_advance_left,world_guard_advance_right
+    .dw world_guard_retreat_left,world_guard_retreat_right
 ; Transient object storage is initialized by world_reset and excluded from
 ; the disk executable. It ends immediately below the foreground buffer.
 world_guard_state = world_mask - world_object_bytes
@@ -1244,6 +1298,7 @@ world_guard_dir: .db 0
 world_guard_action: .db 0
 world_guard_frame: .db 0
 world_guard_wait: .db 0
+world_guard_seed: .db 0
 world_sword: .db 0
 world_life: .db 3
 world_kid_combat: .db 0
