@@ -280,8 +280,7 @@ world_duel_input:
     jnz world_sheathe
     lda world_keys
     ani 40h
-    mvi a,world_block
-    jnz world_start_kid_action
+    jnz world_try_block
     lda world_keys
     ani 20h
     mvi a,world_attack
@@ -312,6 +311,17 @@ world_check_prince_step:
     pop b
     jnc world_lock_input
     mov a,b
+    jmp world_start_kid_action
+world_try_block:
+    ; Input follows the tick: phase 1 means Ctrl was sampled against 168.
+    lda world_guard_action
+    cpi world_attack
+    jnz world_raise_blade
+    lda world_guard_frame
+    cpi 1
+    jz world_lock_input
+world_raise_blade:
+    mvi a,world_block
     jmp world_start_kid_action
 world_sheathe:
     mvi a,1
@@ -407,6 +417,8 @@ world_tick_kid:
     lda world_kid_combat
     cpi world_draw
     rc
+    cpi world_block
+    jz world_tick_block
     cpi world_dead
     jz world_tick_kid_dead
     cpi world_crouch
@@ -468,6 +480,26 @@ world_commit_kid_step:
 world_end_kid_ready:
     mvi a,world_ready
     jmp world_store_kid_move
+world_tick_block:
+    lxi h,world_kid_frame
+    inr m
+    mov a,m
+    cpi 2
+    rc                       ; 169 -> 150
+    jz world_end_kid_ready   ; wasted block
+    cpi 3
+    jnz world_counter_strike
+    ; After contact (161), fresh Shift shows 162, otherwise back away.
+    lda world_keys
+    ani 20h
+    rnz
+    call world_end_kid_ready
+    jmp world_duel_retreat
+world_counter_strike:
+    mvi m,2                  ; 162 joins the regular strike at 152
+    mvi a,world_attack
+    sta world_kid_combat
+    ret
 world_tick_recover:
     lxi h,world_kid_frame
     inr m
@@ -719,11 +751,23 @@ world_tick_guard_action:
     lxi h,world_guard_frame
     inr m
     mov a,m
-    cpi world_strike_frame
-    jnz world_end_guard_move
+    mov c,a
     mov a,b
+    cpi world_block          ; guard recoils through 167,155,156,157
+    jnz world_guard_swing
+    mov a,c
+    cpi 4
+    rc
+    jmp world_end_guard_ready
+world_guard_swing:
     cpi world_attack
-    cz world_guard_strikes
+    jnz world_end_guard_move
+    mov a,c
+    cpi world_strike_frame - 1
+    jc world_end_guard_move
+    cpi world_strike_frame + 1
+    jnc world_end_guard_move
+    call world_guard_strikes
 world_end_guard_move:
     lda world_guard_action
     lxi h,world_action_lengths - 1
@@ -769,11 +813,26 @@ world_kill_guard:
     jmp world_start_guard_action
 world_guard_strikes:
     call world_visible_distance
-    cpi world_unarmed_min
-    rc
+    ; AUTO.S checks blade contact on 153 and 154, before wound range.
     cpi world_contact_max + 1
     rnc
     mov b,a
+    lda world_kid_combat
+    cpi world_block          ; the tick advanced 169 to 150
+    jz world_parried
+    lda world_guard_frame
+    cpi world_strike_frame
+    rnz
+    lda world_kid_combat
+    cpi world_ready
+    jnz world_check_wound
+    lda world_keys           ; Ctrl against 153 skips the raise
+    ani 40h
+    jnz world_parried
+world_check_wound:
+    mov a,b
+    cpi world_unarmed_min
+    rc
     lda world_life
     ora a
     rz
@@ -786,19 +845,17 @@ world_guard_strikes:
     jz world_kill_prince
     cpi world_pickup
     jnc world_kill_prince
-    mov c,a
     mov a,b
     cpi world_armed_min
-    rc
-    mov a,c
-    cpi world_block
-    rz
-    lda world_keys
-    ani 40h
-    jz world_damage_prince
-    ; The sword was drawn when the strike landed.
+    jnc world_damage_prince
+    ret
+world_parried:
     mvi a,world_block
-    jmp world_start_kid_action
+    sta world_kid_combat
+    mvi a,2                  ; 161, blades locked
+    sta world_kid_frame
+    mvi a,world_block
+    jmp world_start_guard_action
 
 ; Called by combat and terrain hazards. HP is saturating, never wraps.
 world_damage_prince:
@@ -1162,7 +1219,7 @@ world_guard_art:
     .dw world_guard_ready_left,world_guard_ready_right
     .dw 0,0
     .dw world_guard_attack_left,world_guard_attack_right
-    .dw 0,0
+    .dw world_guard_blocked_left,world_guard_blocked_right
     .dw world_guard_hurt_left,world_guard_hurt_right
     .dw world_guard_dead_left,world_guard_dead_right
     .dw world_guard_advance_left,world_guard_advance_right
