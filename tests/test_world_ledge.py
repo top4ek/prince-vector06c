@@ -265,15 +265,29 @@ def run(proc, port):
             key(UP)
             try:
                 climbed_right = False
+                interrupted = False
                 for _ in range(180):
                     frames(1)
+                    if not interrupted and read('world_state') == 6:
+                        # Unlike a hang, an active pull-up owns the motion.
+                        key(SHIFT, False)
+                        key(UP, False)
+                        key(DOWN)
+                        try:
+                            frames(5)
+                            assert read('world_state') == 6
+                        finally:
+                            key(DOWN, False)
+                        interrupted = True
                     if read('world_row') == 0 and read('world_state') == 0:
                         climbed_right = True
                         break
             finally:
                 key(UP, False)
-            assert climbed_right, 'holding Up on the right ledge did not pull up'
-            key(SHIFT, False)
+            assert interrupted and climbed_right, 'input cancelled the committed pull-up'
+            frames(30)
+            assert read('world_row') == 0 and read('world_state') == 0
+            assert read('world_kid_combat') == 0, 'Down was buffered into a crouch'
 
             # --- Facing left: the mirrored grab uses the other hand and
             # landing path; holding Up then pulls the Prince onto story 0.
