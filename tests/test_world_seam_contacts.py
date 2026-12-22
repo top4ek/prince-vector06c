@@ -32,6 +32,7 @@ def check(session, symbols, text, source, x, direction):
     hang = grip = last = None
     changes = []
     wrapped = []
+    poses = []
     key(SHIFT, True)
     key(UP, True)
     try:
@@ -40,6 +41,14 @@ def check(session, symbols, text, source, x, direction):
             room = read('walk_room', 2)
             state = read('world_state')
             assert room in (src, dst) and read('walk_direction') == direction
+            if state == 6:
+                remaining = read('world_end', 2) - read('cursor', 2)
+                index, remainder = divmod(17 * 5 - remaining, 5)
+                # The destination load runs with 119 still selected.
+                assert not remainder and (room == src or index == 16), (frame, remaining, room)
+                if not poses or poses[-1] != index:
+                    poses.append(index)
+                assert read('world_row') == int(index < 6), (frame, index)
             if hang is None and state == 5:
                 hang = frame
                 key(UP, False)
@@ -68,6 +77,7 @@ def check(session, symbols, text, source, x, direction):
                     wrapped.append((frame, actor['bbox']))
                 continue
             assert grip and grip[1] == (68, 247 if right else 7, 248 if right else 8), grip
+            assert poses == list(range(17)), poses
             assert state == 0 and read('world_row') == 0 and read('world_life') == 3
             assert bottom == 68 and bottom - top >= 34 and end - left >= 9, actor
             assert (8 <= left <= end < 32 if right else 216 <= left <= end < 232), actor

@@ -294,11 +294,13 @@ def run(proc, port):
             key(UP)
             try:
                 climbed_right = False
-                interrupted = False
+                interrupted = set()
                 for _ in range(180):
                     frames(1)
-                    if not interrupted and read('world_state') == 6:
-                        # Unlike a hang, an active pull-up owns the motion.
+                    if read('world_state') == 6 and read('world_row') not in interrupted:
+                        # Releasing the grip and pressing Down cannot abort
+                        # a committed climb on either side of UP.
+                        interrupted.add(read('world_row'))
                         key(SHIFT, False)
                         key(UP, False)
                         key(DOWN)
@@ -307,13 +309,12 @@ def run(proc, port):
                             assert read('world_state') == 6
                         finally:
                             key(DOWN, False)
-                        interrupted = True
                     if read('world_row') == 0 and read('world_state') == 0:
                         climbed_right = True
                         break
             finally:
                 key(UP, False)
-            assert interrupted and climbed_right, 'input cancelled the committed pull-up'
+            assert interrupted == {0, 1} and climbed_right, 'input cancelled the committed pull-up'
             frames(30)
             assert read('world_row') == 0 and read('world_state') == 0
             assert read('world_kid_combat') == 0, 'Down was buffered into a crouch'

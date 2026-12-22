@@ -1298,11 +1298,13 @@ world_ledge_drop_landed:
 world_advance_climb:
     call world_cursor_at_end
     jz world_climb_done
-    jmp world_next_pose
-world_climb_done:
-    lda world_ledge_x
-    sui walk_anchor
-    sta placement_dx
+    ; HL = last pose, DE = cursor. The 17 records span less than
+    ; one page. Commit UP on 140 -> 141, keeping the source draw band
+    ; for the baked chx/chy offsets until the room handoff.
+    mov a,l
+    sub e
+    cpi 11*pose_size
+    jnz world_next_pose
     lda world_row
     ora a
     jnz world_climb_story
@@ -1310,6 +1312,11 @@ world_climb_done:
 world_climb_story:
     dcr a
     sta world_row
+    jmp world_next_pose
+world_climb_done:
+    lda world_ledge_x
+    sui walk_anchor
+    sta placement_dx
     lhld world_ledge_room
     xchg
     lhld walk_room
@@ -2539,10 +2546,11 @@ world_ledge_snap:
     call world_dir_left
     mov a,b
     jz world_ledge_land_left
-    adi 9
+    ; Project the cumulative chx 5 (141) + 1 (after 119) once.
+    adi (6*TILE_WIDTH+7)/14
     jmp world_ledge_land
 world_ledge_land_left:
-    sui 9
+    sui (6*TILE_WIDTH+7)/14
 world_ledge_land:
     sta world_ledge_x
     call world_ledge_fit_support
