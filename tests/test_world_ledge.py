@@ -35,6 +35,8 @@ from pathlib import Path
 
 import msgpack
 
+from tests.room_entry import restart_at
+
 LEFT, UP, RIGHT, DOWN = 37, 38, 39, 40
 SHIFT = 160
 LEFT_DIR, RIGHT_DIR = 1, 4
@@ -222,6 +224,33 @@ def run(proc, port):
                 key(UP, False)
             frames(1)
 
+        def descend(side, row):
+            # SEQTABLE.S climbdown uses selected frames from the 135..149
+            # bank. Sample every retrace, collapsing only held poses.
+            scene = Path('build/scene.inc').read_text()
+            climb = int(re.search(rf'^world_climb_{side} = (\d+)$', scene, re.M)[1])
+            stride = int(re.search(r'^pose_size = (\d+)$', scene, re.M)[1])
+            descent = []
+            key(SHIFT)
+            key(DOWN)
+            for _ in range(120):
+                frames(1)
+                state = read('world_state')
+                if state == 5:
+                    break
+                if state == 10:
+                    pose, remainder = divmod(read_word('cursor') - climb, stride)
+                    assert not remainder
+                    sample = 135 + pose, read('world_row') - row
+                    if not descent or descent[-1] != sample:
+                        descent.append(sample)
+            else:
+                raise AssertionError(('no hang', side, descent))
+            assert descent == [(148, 0), (145, 0), (144, 0), (143, 0),
+                               (142, 0), (141, 0), (140, 1), (138, 1),
+                               (136, 1)], descent
+            assert read('world_row') == row + 1
+
         cmd(2)
         frames(140)
         cmd(6)
@@ -329,21 +358,8 @@ def run(proc, port):
             stage(35, 0, LEFT_DIR)
             standing_shelf = settled(LOWER_BOX)
             life = read('world_life')
-            key(SHIFT)
-            key(DOWN)
+            descend('left', 0)
             try:
-                saw_climbdown = False
-                for _ in range(240):
-                    frames(1)
-                    state = read('world_state')
-                    if state == 10:
-                        saw_climbdown = True
-                    if state == 5:
-                        break
-                else:
-                    raise AssertionError('Down at the back edge did not grab the lip')
-                assert saw_climbdown, 'the back-edge descent skipped its climb-down sequence'
-                assert read('world_row') == 1, 'climb down did not hang below the shelf'
                 # Keep Down held: the fresh press was consumed once and the
                 # Shift-held hang must persist.
                 frames(15)
@@ -440,6 +456,26 @@ def run(proc, port):
                     break
             assert fell, 'releasing Shift on the plate edge did not start a fall'
             assert read('world_exit_open') == 1, 'releasing closed the exit'
+
+            # The two sides of the gap in room 8: the right lip is solid,
+            # the left lip (block 13) detaches even with Shift held.
+            for x, direction, side in ((149, RIGHT_DIR, 'right'), (107, LEFT_DIR, 'left')):
+                restart_at(cmd, frames, listing, symbol('walk_room_8'), 1, x, direction)
+                frames(1)
+                assert room() == 8
+                descend(side, 1)
+                key(DOWN, False)
+                if direction == RIGHT_DIR:
+                    frames(15)
+                    assert read('world_state') == 5
+                    key(SHIFT, False)
+                for _ in range(20):
+                    frames(1)
+                    if read('world_state') == 4:
+                        break
+                else:
+                    raise AssertionError(('no fall from lip', side))
+                key(SHIFT, False)
         finally:
             cmd(4)
 

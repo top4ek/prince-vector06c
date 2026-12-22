@@ -2118,6 +2118,9 @@ world_climb_down_origin_check:
     jmp world_climb_down_ret
 world_climb_down_start:
     call world_settle_band
+    ; Both halves of the pose bank are drawn relative to the lower band.
+    ; Keep the feet on the upper story until SEQTABLE's down after 141.
+    call world_row_dec
     lda world_ledge_hang_x
     sui walk_anchor
     sta placement_dx
@@ -2771,15 +2774,43 @@ world_exit_yes:
     ret
 
 world_advance_climbdown:
-    call world_cursor_at_end
-    jz world_climbdown_done
+    lda world_ledge_attempt
+    call world_loose_broken
+    jc world_climbdown_lost
+    ; Reuse the two mirrored pose banks, not the pull-up timeline.
+    ; cursor - (world_end - pose_size) measures distance from frame 136.
+    ; The whole sequence spans only 60 bytes, so low-byte subtraction
+    ; remains exact across a page boundary.
+    lhld world_end
+    mov e,l
     lhld cursor
+    mov a,l
+    sub e
+    adi pose_size
+    jz world_climbdown_done
+    lxi d,-3*pose_size      ; 148 -> 145
+    cpi 12*pose_size
+    jz world_climbdown_step
+    lxi d,-2*pose_size      ; 140 -> 138 -> 136
+    cpi 5*pose_size
+    jc world_climbdown_step
+    jnz world_climbdown_single
+    lxi h,world_row         ; 141 -> 140: chx/chy are in the pose records
+    inr m
+    lhld cursor
+world_climbdown_single:
     lxi d,-pose_size
+world_climbdown_step:
     dad d
     jmp world_finish_hl
 world_climbdown_done:
     call world_begin_ledge
     jmp world_finish_cursor
+world_climbdown_lost:
+    ; Before down, start falling from the shelf, not the draw band's row.
+    ; After down use the same release/landing test as a broken handhold.
+    call world_settle_band
+    jmp world_ledge_drop
 
 world_advance_stairs:
     call world_cursor_at_end
