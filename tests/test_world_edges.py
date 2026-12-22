@@ -104,6 +104,16 @@ def check(session, addr, text, room, row, x, facing, expected, shift=0):
           max(b - a for a, b in zip(changes, changes[1:])))
 
 
+def check_jump_edges(*args):
+    # Shift must miss the reach but precede landing. Facing right the
+    # ceiling probe hits the plate, so hangdrop starts four poses sooner.
+    for facing, offset, late in ((1, -2, 90), (4, 4, 72)):
+        check(*args, 9, 1, 38 + offset, facing, 'grab')
+        check(*args, 9, 1, 38 + offset, facing, 'miss', shift=late)
+        check(*args, 9, 1, 94 + offset, facing, 'miss')  # out of reach
+        check(*args, 12, 1, 66 + offset, facing, 'miss')  # intact board
+
+
 def main():
     text = replay.DEFAULT_LISTING.read_text()
     symbols = replay.Listing(text)
@@ -128,13 +138,7 @@ def main():
                         # Last pixel still inside the six-pixel forward probe.
                         check(*args, 1, row, lip - sign * 5 + (8 if facing == 4 else -6),
                               facing, 'fall')
-            # Same hand column in both orientations. Up starts a vertical
-            # jump; Shift after the reach poses must not rescue a missed lip.
-            for facing, offset in ((1, -2), (4, 4)):
-                check(*args, 9, 1, 38 + offset, facing, 'grab')
-                check(*args, 9, 1, 38 + offset, facing, 'miss', shift=90)
-                check(*args, 9, 1, 94 + offset, facing, 'miss')  # out of reach
-                check(*args, 12, 1, 66 + offset, facing, 'miss')  # intact board
+            check_jump_edges(*args)
 
 
 if __name__ == '__main__':

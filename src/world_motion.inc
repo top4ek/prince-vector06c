@@ -940,10 +940,47 @@ world_apply_air_pose:
     jnz world_air_motion
     lda walk_held
     ani 22h
-    jz world_air_motion
+    jz world_check_ceiling
     call world_find_ledge
-    jnc world_air_motion
+    jnc world_check_ceiling
     call world_begin_ledge
+    stc
+    ret
+world_check_ceiling:
+    ; SEQTABLE jumpup shares highjump through the first 79. Only the
+    ; four extra 79s precede the common five-pose hangdrop. The five
+    ; reach records span less than a page, so low-byte distance suffices.
+    lda cursor
+    mov b,a
+    lda world_end
+    sub b
+    cpi 10 * pose_size
+    jnz world_air_motion
+    lhld walk_room
+    push h
+    lda world_row
+    push psw
+    call world_story_above
+    jnc world_ceiling_solid
+    ; CTRL.S DoJumphigh: standing base plus jumpupangle (-6 at 24/14).
+    call world_anchor_x
+    call world_weight_x
+    sui 10
+    call world_probe_tile
+    cpi 20
+    jz world_ceiling_solid
+    call world_kind_support
+    jnc world_ceiling_open
+world_ceiling_solid:
+    lhld cursor
+    lxi d,4 * pose_size
+    dad d
+    shld cursor
+world_ceiling_open:
+    pop psw
+    sta world_row
+    pop h
+    shld walk_room
     stc
     ret
 world_air_motion:
@@ -2371,16 +2408,25 @@ world_find_ledge_origin_ready:
     push h
     lda world_row
     push psw
+    call world_story_above
+    jnc world_ledge_restore
+    jmp world_ledge_above
+
+; Caller saves the current room and row. Carry clear at the map roof.
+world_story_above:
     ora a
     jnz world_ledge_here
     lxi d,world_rec_up
     call world_link
-    jnc world_ledge_restore
+    rnc
     shld walk_room
     mvi a,3
 world_ledge_here:
     dcr a
     sta world_row
+    stc
+    ret
+world_ledge_above:
     lhld walk_room
     shld world_ledge_start_room
     xra a
