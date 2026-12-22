@@ -16,6 +16,8 @@ world_recover = 12
 world_standup = 13
 world_bump = 14
 world_hardbump = 15
+world_resheathe = 16
+world_fastsheathe = 17
 world_strike_frame = 4
 ; AUTO.S: 12..28 (8..28 off guard). Vector anchors are cell-centred;
 ; round their separation to the nearest logical unit, 14 per 24 pixels.
@@ -405,8 +407,11 @@ world_raise_blade:
 world_sheathe:
     mvi a,1
     sta world_sheathed
-    xra a
-    sta world_kid_combat
+    mvi a,world_fastsheathe
+world_begin_sheathe:
+    call world_start_kid_action
+    mvi a,-9 & 255          ; chx -5; move contact before any interruption
+    call world_pose_shift_fwd_ground
     stc
     ret
 world_start_kid_action:
@@ -545,14 +550,15 @@ world_disengage:
     lda world_kid_combat
     cpi world_ready
     rnz
-    xra a
-    sta world_kid_combat
-    ret
+    mvi a,world_resheathe
+    jmp world_begin_sheathe
 
 world_tick_kid:
     lda world_kid_combat
     cpi world_draw
     rc
+    cpi world_resheathe
+    jnc world_tick_sheathe
     cpi world_block
     jz world_tick_block
     cpi world_dead
@@ -618,6 +624,30 @@ world_commit_kid_step:
 world_end_kid_ready:
     mvi a,world_ready
     jmp world_store_kid_move
+world_tick_sheathe:
+    lxi h,world_kid_frame
+    inr m
+    cpi world_fastsheathe
+    mov a,m
+    jz world_tick_fast
+    cpi 14                  ; 49: chx -5 -> -4
+    rc
+    mvi a,2
+    jz world_pose_shift_fwd_ground
+    mov a,m
+    cpi 15                  ; 50: chx -4 -> -6
+    mvi a,-3 & 255
+    jz world_pose_shift_fwd_ground
+    mov a,m
+    cpi 18
+    rc
+    jmp world_clear_kid_move
+world_tick_fast:
+    cpi 5
+    rc
+    mvi a,-1 & 255          ; chx -5 -> -6 on return to stand
+    call world_pose_shift_fwd_ground
+    jmp world_clear_kid_move
 world_tick_block:
     lxi h,world_kid_frame
     inr m
@@ -1431,6 +1461,8 @@ world_prince_art:
     .dw world_prince_standup_left,world_prince_standup_right
     .dw world_prince_bump_left,world_prince_bump_right
     .dw world_prince_hardbump_left,world_prince_hardbump_right
+    .dw world_prince_resheathe_left,world_prince_resheathe_right
+    .dw world_prince_fastsheathe_left,world_prince_fastsheathe_right
 world_guard_art:
     .dw world_guard_ready_left,world_guard_ready_right
     .dw 0,0

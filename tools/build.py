@@ -194,6 +194,9 @@ def _world_actor_actions(seq):
                     (frame, 159, direction, hardbump[i][2]) if name == 'hardbump' and hardbump[i][2] else
                     (frame, 159, direction) for i, frame in enumerate(frames))
     for direction in (1, -1):
+        for name, end in (('resheathe', 'fastsheathe'), ('fastsheathe', 'drinkpotion')):
+            yield name, False, direction, tuple(
+                (frame, 159, direction) for frame, _, _ in world_script(seq, name + '\n', end + '\n'))
         drink = phases(seq, 'drinkpotion\n', 'softland ;1 story\n', 0, -direction, timeline=True)
         yield 'drink', False, direction, tuple(
             (frame, 159 + walk_scale(x), direction) for frame, x, _ in drink if frame)
@@ -503,8 +506,13 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
         walk_draws = [world_actor_offset(pose, int(pose[2] == -1)) for pose in kid]
         for name, is_enemy, direction, poses in _world_actor_actions(seq):
             records = []
+            # The draw pointer selects its own bank. Keep the records in
+            # the action window but share recovery art with locomotion.
+            slot = int(direction == -1)
+            if name not in ('resheathe', 'fastsheathe'):
+                slot += 2
             for pose in poses:
-                records.append((pose[1], world_actor_offset(pose, 2 + (direction == -1), is_enemy)))
+                records.append((pose[1], world_actor_offset(pose, slot, is_enemy)))
             world_actors.append((name, is_enemy, direction, records))
     # Hybrid draw commands pack the phase-table byte offset into the low byte.
     assert not hybrid_strike or len(actors) * 2 <= 256
