@@ -796,6 +796,7 @@ world_update_flasks:
     call world_room_index
     inr a
     mov c,a
+world_flask_scan:
     mvi b,0
     lxi h,world_flask_tiles
     lxi d,world_flask_state
@@ -803,6 +804,11 @@ world_flask_sprite_next:
     mov a,m
     ora a
     rz
+    ; Room zero clears every flask mask during blackout. A still holds
+    ; the nonzero tile room, selecting erase without changing pickup state.
+    inr c
+    dcr c
+    jz world_flask_sprite_paint
     cmp c
     jnz world_flask_sprite_skip
     ldax d

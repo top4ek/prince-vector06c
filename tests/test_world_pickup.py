@@ -141,6 +141,42 @@ def check(session, addr, text, room, center, item, take):
     assert get(item), (room, x(), get('world_kid_combat'), get('world_state'))
 
 
+def _restart_priority(session, addr, text):
+    cold = session.frame()[2]
+    entry = session.read(addr('walk_room'), 2)
+    ctrl, down, shift = 162, 40, 160
+    for room, center, item in ((15, 68, 'world_sword'), (5, 92, 'world_flask_state')):
+        target = addr(f'walk_room_{room}')
+        for direction in (1, 4):
+            for keys in ((ctrl, down), (ctrl, down, shift)):
+                restart_at(session.request, session.run_frames, text, target, 2, center + 24, direction)
+                session.run_frames(30)
+                assert session.read(addr('walk_room'), 2) == target.to_bytes(2, 'little')
+                assert session.read(addr('walk_direction'), 1) == bytes([direction])
+                previous = session.frame()[2]
+                changes = []
+                for code in keys:
+                    session.request(47, scancode=code, action=1)
+                for tick in range(1, 221):
+                    if tick == 21:
+                        for code in reversed(keys):
+                            session.request(47, scancode=code, action=0)
+                    session.run_frames(1)
+                    action = session.read(addr('world_kid_combat'), 1)[0]
+                    used = session.read(addr(item), 1)[0]
+                    assert not action and not used, (room, direction, keys, tick, action, used)
+                    pixels = session.frame()[2]
+                    if pixels != previous:
+                        changes.append(tick)
+                        previous = pixels
+                if room == 5 and direction == 1 and shift not in keys:
+                    width, height, _ = session.frame()
+                    Image.frombytes('RGBA', (width, height), previous).save('build/flask-restart.png')
+                assert session.read(addr('walk_room'), 2) == entry
+                assert previous == cold, (room, direction, keys)
+                print(room, direction, keys, 'restart display changes', changes)
+
+
 def main():
     text = replay.DEFAULT_LISTING.read_text()
     symbols = replay.Listing(text)
@@ -148,6 +184,7 @@ def main():
         disk = shutil.copyfile(replay.DEFAULT_DISK, Path(temp) / 'prince.fdd')
         with boot(disk) as session:
             start(session, symbols, text, 1, 0, 0)
+            _restart_priority(session, symbols.address, text)
             check(session, symbols.address, text, 15, 68, 'world_sword', 9)
             check(session, symbols.address, text, 5, 92, 'world_flask_state', 11)
 

@@ -1704,6 +1704,10 @@ show_walk_room:
     sta walk_reveal
 .if WORLD
     call world_erase_pose
+    ; The destination already owns walk_room; discard old flask pixels
+    ; before drawing any destination sprites.
+    mvi c,0
+    call world_flask_scan
 .endif
     call stage_walk_background
     call draw_background
