@@ -2,10 +2,8 @@
 
 Run with ``python -m tests.test_world_exit [path/to/boots.bin]`` after building.
 Uses the agreed seam: the built FDD in v6emul, real scancodes and screen
-frames.  Memory is read only as a diagnostic: to follow the verified walking
-route to room 9 and to learn which minute the clock has to show.  Every pass
-criterion below is a pixel on the emulator screen or an action started by a
-real key.
+frames. Track the stair cursor alongside the visible body and caption:
+consecutive blank phases cannot be distinguished by pixels alone.
 
 v6emul's ``borderless`` frame is 512x256: every 256x256 logical screen pixel
 is doubled horizontally.  The room 9 exit patch is the rectangle level1.py's
@@ -241,6 +239,7 @@ def _run(proc, port, half):
         frames(140)
         cmd(6)
         frames(400)
+        entry_banner_area = crop(shot(), BANNER)
 
         # --- Ordinary jump in room 1, outside any doorway. ------------------
         if half == 'left':
@@ -377,34 +376,47 @@ def _run(proc, port, half):
         # --- Up on this half must choose the stairs, then complete. --------
         before_climb = shot()
         key(UP)
-        saw_stairs = False
+        phases = []
+        changes = []
+        body_box = (80, 80, 96, 80)
+        previous = crop(before_climb, body_box)
+        banner = None
         saw_jump = False
         try:
-            for _ in range(240):
+            for tick in range(240):
                 frames(1)
                 current = read('world_state')
                 if current == 8:
-                    saw_stairs = True
+                    cursor = read_word('cursor')
+                    if not phases or phases[-1] != cursor:
+                        phases.append(cursor)
+                    frame = shot()
+                    body = crop(frame, body_box)
+                    if body != previous:
+                        changes.append(tick)
+                        previous = body
+                    if banner_lit(frame) > 100:
+                        banner = frame
+                        break
                 elif current == 3:
                     saw_jump = True
         finally:
             key(UP, False)
-        assert saw_stairs, f'Up did not enter the stairs on the {half} half'
+        assert phases, f'Up did not enter the stairs on the {half} half'
         assert not saw_jump, f'Up jumped instead of climbing on the {half} half'
 
-        before_pixels = crop(before_climb, BANNER)
-        banner = None
-        for _ in range(200):
-            frames(2)
-            frame = shot()
-            banner_pixels = crop(frame, BANNER)
-            if sum(a != b for a, b in zip(before_pixels, banner_pixels)) > 80:
-                banner = frame
-                break
+        # SEQTABLE.S: 217..221 once, 222..228 twice, then 13 zeros.
+        assert len(phases) == 5 + 7 * 2 + 13, (half, phases)
         assert banner is not None, (
             f'no completion banner appeared after the {half} climb')
-        assert banner_lit(banner) > 100, (
-            'the completion banner contains no visible text')
+        # Five single poses, seven double holds, then disappearance.
+        # A scan may also catch the previous body being erased on entry.
+        assert len(changes) >= 13, changes
+        blank = tick - changes[-1]
+        print(half, 'stair changes', changes, 'blank', blank, 'banner', tick)
+        # At 50 Hz / 11 Hz the first blank reaches the screen one pose
+        # behind the cursor. Twelve remaining intervals take ~55 scans.
+        assert 53 <= blank <= 56, (half, blank)
         assert banner_lit(before_climb) < banner_lit(banner), (
             'the completion caption did not become visible')
         for y in range(HUD_SCAN_ROWS[0], HUD_SCAN_ROWS[1]):
@@ -414,7 +426,15 @@ def _run(proc, port, half):
                 assert not lit(banner, x, y), (
                     f'unexpected status pixel after climbing at {x},{y}')
 
-
+        frames(10)
+        assert crop(shot(), BANNER) == crop(banner, BANNER)
+        key(162)  # Ctrl+Down restarts after completion.
+        try:
+            tap(40, 20)
+        finally:
+            key(162, False)
+        frames(200)
+        assert state()[0] == 1 and crop(shot(), BANNER) == entry_banner_area, state()
         cmd(4)
 
 

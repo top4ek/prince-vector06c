@@ -360,7 +360,9 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                 walk_actions[f'testfoot_{name}_end'] = len(kid), 0, 0
         # Original staircase faces left while moving up and to screen right.
         walk_actions['exit_stairs'] = len(kid), 0, 0
-        stairs = phases(seq, 'climbstairs\n', ' db nextlevel\n', 0, -1, timeline=True)
+        # Stop before the disabled return to stand: its goto would emit
+        # another blank pose after the thirteen zeros preceding nextlevel.
+        stairs = phases(seq, 'climbstairs\n', ' do 0\n', 0, -1, timeline=True)
         kid.extend((frame, 159 + walk_scale(x), left, y) for frame, x, y in stairs)
         enemy = [(0, 159, left)] * len(kid)
         parry_start = len(kid)
