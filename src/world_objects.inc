@@ -573,7 +573,7 @@ world_tick_kid:
     cpi world_hurt
     jz world_kid_wounded
     mov a,m
-    cpi 9                    ; SEQTABLE drinkpotion: effect between third and fourth 205
+    cpi 17                   ; SEQTABLE drinkpotion: effect between third and fourth 205
     jnz world_tick_kid_strike
     mov a,b
     cpi world_drink
@@ -1414,7 +1414,7 @@ world_time_glyphs:
     .db 7,1,7,5,7           ; 9
 
 world_health_art: .incbin "../build/health.bin"
-world_action_lengths: .db 1,6,8,2,5,6,3,2,14,1,13
+world_action_lengths: .db 1,6,8,2,5,6,3,2,14,1,21
 world_prince_art:
     .dw world_prince_ready_left,world_prince_ready_right
     .dw world_prince_draw_left,world_prince_draw_right

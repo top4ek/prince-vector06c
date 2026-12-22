@@ -98,7 +98,7 @@ def phases(text, first, last, start_x, direction, *, timeline=False):
                 if timeline:
                     yield 0, x, y
                 return
-            if token in {'act', 'tap', 'setfall', 'chx', 'chy'}:
+            if token in {'act', 'tap', 'setfall', 'chx', 'chy', 'effect'}:
                 value = int(next(tokens))
                 if token == 'setfall':
                     next(tokens)
@@ -177,7 +177,6 @@ def _world_actor_actions(seq):
         ('standup', tuple(frame for frame, _, _ in standup)),
         ('bump', tuple(frame for frame, _, _ in bump)),
         ('hardbump', tuple(frame for frame, _, _ in hardbump)),
-        ('drink', (191, 193, 195, 197, 200, 203, 205, 205, 205, 205, 205, 201, 198)),
         ('fall', (102, 103, 104, 105, 106)),
         ('hang', (91,)),
         ('climb', (135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 118, 119)),
@@ -195,6 +194,9 @@ def _world_actor_actions(seq):
                     (frame, 159, direction, hardbump[i][2]) if name == 'hardbump' and hardbump[i][2] else
                     (frame, 159, direction) for i, frame in enumerate(frames))
     for direction in (1, -1):
+        drink = phases(seq, 'drinkpotion\n', 'softland ;1 story\n', 0, -direction, timeline=True)
+        yield 'drink', False, direction, tuple(
+            (frame, 159 + walk_scale(x), direction) for frame, x, _ in drink if frame)
         yield 'blocked', True, direction, tuple(
             (frame, 159, direction) for frame in (167, 155, 156, 157))
     for name, end in (('advance', 'fastadvance'), ('retreat', 'strike')):
