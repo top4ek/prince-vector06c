@@ -196,8 +196,20 @@ world_prince_action:
     mov b,a
     cpi world_recover
     jnz world_prince_pose_index
+    lda world_kid_frame
+    cpi 30
+    jnc world_recovery_rise
     mvi b,world_crouch
-    mvi a,2                 ; pose 109; the frame byte is a recovery counter
+    ora a
+    mvi a,1                 ; 108 once, then 109 for 29 ticks
+    jz world_prince_pose_facing
+    inr a
+    jmp world_prince_pose_facing
+world_recovery_rise:
+    mvi b,world_standup
+    sui 32                  ; 110 three times, then 111..119
+    jnc world_prince_pose_facing
+    xra a
     jmp world_prince_pose_facing
 world_prince_pose_index:
     lda world_kid_frame
@@ -672,16 +684,37 @@ world_tick_recover:
     lxi h,world_kid_frame
     inr m
     mov a,m
-    cpi 29                  ; SEQTABLE.S medland holds the crouched pose
+    cpi 30
     rc
+    jnz world_recover_rise_tick
     lda walk_held
     ani 8
-    jz world_clear_kid_move
-    ; Already showing pose 109. Do not replay crouch entry on held Down.
+    jz world_recover_reach
+    ; Hand held Down to the regular crouch without replaying 107/108.
     mvi m,2
     mvi a,world_crouch
     sta world_kid_combat
-    ret
+    call world_defer_erase
+    jmp world_update_band
+world_recover_rise_tick:
+    cpi 42
+    jz world_clear_kid_move
+    cpi 34                  ; no further displacement until 112
+    rc
+    cpi 36                  ; chy +1 before both 114 and 115
+    jz world_recover_lower
+    cpi 37
+    jnz world_recover_reach
+world_recover_lower:
+    call world_defer_erase
+    lxi h,world_band_base
+    dcr m
+world_recover_reach:
+    lda world_kid_frame
+    sui 32
+    jnc world_standup_reach
+    xra a
+    jmp world_standup_reach
 world_tick_crouch:
     lda world_kid_frame
     cpi 2
@@ -753,6 +786,7 @@ world_tick_standup:
     jz world_wall_action_done
     inr a
     sta world_kid_frame
+world_standup_reach:
     lxi h,world_standup_offsets
     jmp world_script_reach
 world_tick_bump:

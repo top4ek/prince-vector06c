@@ -45,19 +45,30 @@ def check(session, symbols, text, edges):
                 if action == RECOVER:
                     if not ticks or index != ticks[-1]:
                         ticks.append(index)
-                    if index == 2 and low is None:
+                    if index == 0:
+                        entry = field
+                    if index == 3 and low is None:
                         low = field
-                    if index >= 2:
+                        assert entry != low, 'missing pose 108'
+                    if 3 <= index < 30:
                         assert field == low, ('unstable recovery', frame)
+                    if index == 31:
+                        rise = field
+                    if index == 32:
+                        assert field == rise and rise != low, ('missing 110 hold', frame)
                 elif exit_frame is None:
                     exit_frame = frame
-                    assert ticks == list(range(29)), ticks
+                    assert ticks == list(range(30 if held else 42)), ticks
                     expected = (CROUCH, 2) if held else (0, 0)
                     assert (action, index) == expected, (edges, frame, action, index)
                 if action == STANDUP:
                     assert not held and exit_frame is not None
                 if exit_frame is not None and held:
-                    assert (action, index, field == low) == (CROUCH, 2, True), frame
+                    assert (action, index) == (CROUCH, 2), frame
+                    if frame == exit_frame + 6:
+                        crouched = field
+                    if frame > exit_frame + 6:
+                        assert field == crouched, frame
                 if exit_frame is not None and frame > max(edges) and action == 0:
                     if frame >= exit_frame + 6 and field != low:
                         break

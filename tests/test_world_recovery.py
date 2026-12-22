@@ -3,8 +3,8 @@
 Run with ``python -m tests.test_world_recovery [path/to/boots.bin]`` after building.
 The built disk is driven in v6emul with real keys.  Memory writes stage only
 the initial room/story/anchor/facing; landing, recovery, crouch entry and
-falling are produced by the game.  The visible recovery field is compared
-against a real crouch entry that reaches pose 109 at the same anchor.
+falling are produced by the game. Compare the held-Down handoff with
+a normal crouch at the same floor anchor.
 """
 
 import re
@@ -138,16 +138,25 @@ def run(proc, port):
         assert read('world_row') == 2, 'two-story fall landed on the wrong story'
         assert read('world_life') == 2, 'two-story fall did not take one life'
         assert read('world_kid_combat') == RECOVER, state()
-        # RECOVER is set before the landing is drawn. Sample the completed
-        # field at the first recovery tick, not halfway through a screen copy.
-        for _ in range(5):
+        key(DOWN)
+        for _ in range(180):
             frames(1)
-            if read('world_kid_frame') == 1:
+            if read('world_kid_combat') == CROUCH:
                 break
         else:
-            raise AssertionError(f'landing did not finish in one pose interval: {state()}')
-        assert read('world_kid_combat') == RECOVER, state()
+            raise AssertionError(f'landing never handed off to crouch: {state()}')
+        frames(6)
+        assert read('world_kid_frame') == 2 and x_position() == landing_x
         recovery_field = field()
+        key(DOWN, False)
+        settle()
+        stage(11, 160, 0, RIGHT_DIR)
+        for _ in range(260):
+            frames(1)
+            if read('world_kid_combat') == RECOVER:
+                break
+        else:
+            raise AssertionError(state())
 
         # A held lane key is ignored during recovery, then normal movement
         # resumes from the same landing spot once the hold finishes.
