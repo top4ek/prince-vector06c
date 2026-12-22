@@ -39,6 +39,52 @@ def check(session, addr, text, room, center, item, take):
             session.run_frames(1)
         return changes
 
+    # One supported block beside the item. Turn away for the negative case:
+    # the opposite block is not safe footing for a mirrored approach.
+    for direction in (1, 4):
+        stage(24, direction)
+        strip = Image.new('RGB', (4 * 128, 80))
+
+        def capture():
+            width, height, pixels = session.frame()
+            return Image.frombytes('RGBA', (width, height), pixels).crop(
+                (2 * center - 16, 160, 2 * center + 112, 240))
+
+        # Exclude the item, floor and upper band from response timing.
+        actor = (28, 16, 104, 64)
+        for column, (code, down) in enumerate(((40, True), (40, False), (160, True))):
+            before = capture()
+            strip.paste(before, (128 * column, 0))
+            baseline = before.crop(actor)
+            key(code, down)
+            latency = None
+            states = []
+            # Allow the full stand-up sequence before the next fresh edge.
+            duration = 32 if down else 64
+            for tick in range(1, duration + 1):
+                session.run_frames(1)
+                states.append((get('world_kid_combat'), get('world_kid_frame'), get(item)))
+                if latency is None and capture().crop(actor) != baseline:
+                    latency = tick
+            print(room, direction, code, down, 'visible retraces', latency)
+            if code == 40:
+                assert latency and all(not used for _, _, used in states), states
+                assert all(a != take for a, _, _ in states), states
+                if down:
+                    assert all(s[:2] == (10, 2) for s in states[-8:]), states
+                    assert capture().crop(actor) != baseline
+                else:
+                    assert all(not a for a, _, _ in states[-8:]), states
+                    assert capture().crop(actor) != baseline
+            elif direction == 1:
+                assert latency and any(a == take and used for a, _, used in states), states
+            else:
+                assert all(not a and not used for a, _, used in states), states
+                assert latency is None
+        key(160, False)
+        strip.paste(capture(), (384, 0))
+        strip.save(f'build/down-shift-{room}-{direction}.png')
+
     for offset, direction in [(23, 4), (0, 4), (36, 1)]:
         # Facing away, backing into space, or a full block too far.
         stage(offset, direction)
