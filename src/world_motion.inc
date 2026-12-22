@@ -1437,7 +1437,21 @@ world_advance_turn:
     jnc world_action_drop
     call world_cursor_at_end
     jz world_hold_idle
-    jmp world_next_pose
+    ; CTRL turning: only frame 48 can jump straight to runstt1.
+    ; HL = last turn pose, DE = cursor; the span is under 256 bytes.
+    mov a,l
+    sub e
+    cpi 4 * pose_size
+    jnz world_next_pose
+    lda walk_direction
+    mov b,a
+    lda walk_held
+    ani 27h                 ; forward alone, not Up or Shift
+    cmp b
+    jnz world_next_pose
+    ; Frame 48 is at +8. Sequence 43's -1 lands at +7, the final
+    ; turn origin already used by the planted world anchor.
+    jmp world_action_run
 world_next_pose:
     lhld cursor
     lxi d,pose_size
