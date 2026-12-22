@@ -576,6 +576,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             return '    .db ' + ','.join(str(value & 255) for value in values)
         scene.extend((
             f'world_bump_back = {walk_scale(-bump[0][1])}',
+            f'world_hardland_forward = {walk_scale(3)}',
             'world_pose_hard = 4',
             'world_crouch_offsets:',
             signed_db([walk_scale(x) for _, x, _ in stoop]
