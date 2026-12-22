@@ -89,6 +89,37 @@ def trace(session, addr, text, facing, action, pulse):
     return phases, frame
 
 
+def check_turn_run(session, addr, text, facing, held):
+    session.run_frames(12)
+    restart_at(session.request, session.run_frames, text, addr('walk_room_2'), 1, 120, facing)
+    session.run_frames(30)
+    key, side, anchor = (RIGHT, 'right', 134) if facing == 1 else (LEFT, 'left', 106)
+    phases = []
+    session.request(47, scancode=key, action=1)
+    try:
+        for tick in range(1, 46):
+            session.run_frames(1)
+            if tick == 5 and not held:
+                session.request(47, scancode=key, action=0)
+            state = session.read(addr('world_state'), 1)[0]
+            if not phases and state == 0:
+                continue
+            cursor = int.from_bytes(session.read(addr('cursor'), 2), 'little')
+            if not phases or cursor != phases[-1]:
+                phases.append(cursor)
+            if state != 7:
+                break
+    finally:
+        if held:
+            session.request(47, scancode=key, action=0)
+    turn = addr('turn_' + side)
+    expected = [turn + i * addr('pose_size') for i in range(4 if held else 8)]
+    expected.append(addr('run_' + side if held else 'walk_' + side + '_idle'))
+    assert phases == expected, (facing, held, phases, expected)
+    assert state == (2 if held else 0)
+    assert (159 + session.read(addr('placement_dx'), 1)[0]) % 256 == anchor
+
+
 def main():
     text = replay.DEFAULT_LISTING.read_text()
     symbols = replay.Listing(text)
@@ -102,6 +133,9 @@ def main():
                     interrupted, final = trace(session, symbols.address, text, facing, action, True)
                     assert interrupted == control, (action, facing, control, interrupted)
                     assert final == settled, (action, facing, 'stale pose')
+            for facing in (1, 4):
+                for held in (False, True):
+                    check_turn_run(session, symbols.address, text, facing, held)
 
 
 if __name__ == '__main__':
