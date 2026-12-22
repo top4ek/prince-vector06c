@@ -192,6 +192,7 @@ def _world_actor_actions(seq):
                     (frame, 159 + climb_dx, direction, -world_data.ROW_HEIGHT)
                     if name == 'climb' and i >= 6 else
                     (frame, 159, direction, hang_dy) if name in ('hang', 'climb') else
+                    (frame, 159, direction, hardbump[i][2]) if name == 'hardbump' and hardbump[i][2] else
                     (frame, 159, direction) for i, frame in enumerate(frames))
     for direction in (1, -1):
         yield 'blocked', True, direction, tuple(
