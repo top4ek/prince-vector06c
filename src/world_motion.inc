@@ -1140,7 +1140,7 @@ world_fall_landed:
     sta world_start_fall
     lda world_life
     ora a
-    jz world_fall_landed_idle
+    jz world_idle_floor_ok
     ; CHECKFLOOR: under OofVelocity is a soft landing (one story), under
     ; DeathVelocity hurts (two stories), anything deeper is a hard landing.
     lda world_fall_depth
@@ -1148,7 +1148,11 @@ world_fall_landed:
     jnc world_fall_hard_land
     cpi 2
     jnc world_fall_med_land
-world_fall_landed_idle:
+    ; CTRL.S softland (17) shares stoop's chx and frames 107–109.
+    ; Don't replace a combat pose with the unarmed landing.
+    lda world_kid_combat
+    ora a
+    cz world_start_crouch
     jmp world_idle_floor_ok
 world_fall_med_land:
     call world_damage_prince

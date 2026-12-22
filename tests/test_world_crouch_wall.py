@@ -584,10 +584,15 @@ def run(proc, port):
             assert bounced, f'falling into the {side} wall did not bounce'
             for _ in range(30):
                 frames(1)
-                assert read('world_life') == 3 and not read('world_kid_combat')
+                assert read('world_life') == 3
                 assert read('world_fall_drift') == 0
+                if read('world_state') == 0:
+                    # The soft landing itself advances toward the wall.
+                    assert read('world_kid_combat') == 10 and read('world_kid_frame') == 0
+                    break
+                assert not read('world_kid_combat')
                 assert x_position() == stable, 'repeated bounce in place'
-                if read('world_fall_depth') or read('world_state') != 4:
+                if read('world_fall_depth'):
                     break
             else:
                 raise AssertionError('wall arrested vertical motion')
