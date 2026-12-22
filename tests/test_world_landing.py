@@ -82,14 +82,16 @@ def check(session, symbols, text, stories, room, row, life, pose, facing=4, init
     assert read('world_state') == FALL and read('world_life') == 3
     if initial_hp != 3:
         session.request(42, addr=symbols.address('world_life'), data=[initial_hp])
-        # Stage a vertical drop: reset momentum would carry the left-facing
-        # Prince past the receiving floor into the bottomless shaft.
+    if stories == 2:
+        # Compare mirrored offsets on the same support. Reset drift carries
+        # the left fall into the shaft and clips the right rise at its edge.
         for name in ('world_start_fall', 'world_fall_drift'):
             session.request(42, addr=symbols.address(name), data=[0])
     contact = None
     previous = None
     recovery_ticks = set()
     changes = []
+    forward = RIGHT if facing == 4 else LEFT
     try:
         for frame in range(30, 300):
             state = read('world_state')
@@ -112,9 +114,8 @@ def check(session, symbols, text, stories, room, row, life, pose, facing=4, init
                     assert read('walk_room', 2) == symbols.address('walk_room_11')
                     assert (read('world_row'), state, hp, action) == (2, 0, life, pose)
                     contact, anchor = frame, x
-                    if pose == DEAD:
-                        assert anchor == fall_x + (5 if facing == 4 else -5)
-                    session.request(47, scancode=RIGHT, action=1)
+                    assert anchor == (fall_x + (5 if facing == 4 else -5)) % 256
+                    session.request(47, scancode=forward, action=1)
             else:
                 assert hp == life, (stories, frame, hp)
                 if pose == DEAD:
@@ -125,10 +126,16 @@ def check(session, symbols, text, stories, room, row, life, pose, facing=4, init
                         break
                 elif state in (1, 2):
                     assert action == 0
-                    assert recovery_ticks == set(range(29)), recovery_ticks
+                    assert recovery_ticks == set(range(42)), recovery_ticks
                     break
                 else:
-                    assert state == 0 and x == anchor, (stories, frame, state, x, action)
+                    assert state == 0, (frame, state, action, x)
+                    if action == RECOVER:
+                        tick = read('world_kid_frame')
+                        dx = (0 if tick < 30 else 2 if tick < 34 else 5 if tick < 36
+                              else 7 if tick < 39 else 0)
+                        assert x == (anchor + (dx if facing == 4 else -dx)) % 256, (frame, tick, x, anchor)
+                        assert read('world_band_base') == (19 if tick < 36 else 18 if tick == 36 else 17)
                     assert action in (0, pose)
             if contact and pose == DEAD:
                 assert read('world_kid_frame') == 5, frame
@@ -137,7 +144,7 @@ def check(session, symbols, text, stories, room, row, life, pose, facing=4, init
         else:
             raise AssertionError(f'{stories}: no landing or movement after contact {contact}')
     finally:
-        session.request(47, scancode=RIGHT, action=0)
+        session.request(47, scancode=forward, action=0)
     worst = max((b - a, a, b) for a, b in zip(changes, changes[1:]))
     print(f'{stories}: {facing=} before(frame,row,hp)={before} contact={contact} hp={hp} '
           f'pose={pose} end={frame} worst visible gap={worst}')
@@ -166,7 +173,7 @@ def main():
                     session.run_frames(30)
                 check(session, symbols, text, 3, 8, 2, 0, DEAD, facing)
                 check(session, symbols, text, 2, 11, 0, 0, DEAD, facing, initial_hp=1)
-            check(session, symbols, text, 2, 11, 0, 2, RECOVER)
+                check(session, symbols, text, 2, 11, 0, 2, RECOVER, facing)
 
 
 if __name__ == '__main__':

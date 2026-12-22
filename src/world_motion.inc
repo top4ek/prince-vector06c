@@ -1197,6 +1197,15 @@ world_fall_med_land:
     dcr a
     jz world_fall_hard_land
     call world_damage_prince
+    ; medland: chy -2 and chx 1+2 before 108. The fall already
+    ; deferred erasure of the airborne band.
+    lxi h,world_band_base
+    inr m
+    inr m
+    mvi a,world_hardland_forward
+    call world_pose_shift_fwd_ground
+    lda placement_dx
+    sta world_pose_base
     jmp world_idle_floor_ok
 world_fall_hard_land:
     call world_kill_prince
