@@ -114,6 +114,17 @@ def phases(text, first, last, start_x, direction, *, timeline=False):
                 yield (int(token), x, y if timeline else direction)
 
 
+def careful_steps(seq):
+    """CTRL.S DoStepfwd: distances 1..13; clear ground and step-off use 11."""
+    for distance in range(1, APPLE_WALK_WIDTH):
+        if distance == 9:
+            # step9 shows 121 without CHX, then jumps into step10 at 122.
+            yield [(121, 0, 0), *world_script(seq, 'step10a ', 'step9\n')]
+        else:
+            yield world_script(seq, f'step{distance}' + (' ' if distance == 11 else '\n'),
+                               f'step{distance - 1}\n' if distance > 1 else 'stoop\n')
+
+
 def world_script(text, first, last):
     """Parse one Apple II sequence as (frame, signed X, Y) timeline entries."""
     return [(frame, x, y) for frame, x, y in phases(text, first, last, 0, 1, timeline=True) if frame]
@@ -255,7 +266,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
         if frames[0][pose[0]][4] & 0x20:  # Fthinmark in FRAMEDEF.S
             edge -= walk_scale(3)
         edge = max(0, edge)
-        assert edge < 16, (pose, edge)
+        assert edge < 128, (pose, edge)
         return -direction * edge
 
     # Scripted placement near the portcullis; each clip follows its own CHX.
@@ -287,7 +298,23 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
         walk_actions = {}
         walk_motion = {}
         walk_pose_flags = {}
+        step_tables = []
+        step_records = set()
         for name, direction in (('left', left), ('right', right)):
+            if world:
+                ranges = []
+                for step in careful_steps(seq):
+                    begin = len(kid)
+                    kid.extend((frame, 159 - direction * walk_scale(x), direction)
+                               for frame, x, _ in step)
+                    ranges.append((begin, len(kid)))
+                step_records.update(range(ranges[0][0], len(kid)))
+                step_tables.append(f'careful_{name}:')
+                for pixels in range(1, walk_scale(13) + 1):
+                    units = (pixels * APPLE_WALK_WIDTH + WALK_GRID_WIDTH // 2) // WALK_GRID_WIDTH
+                    begin, end = ranges[units - 1]
+                    step_tables.append(f'    .dw pose_{begin},pose_{end}')
+                continue
             step = [(frame, walk_scale(x)) for frame, x, _ in
                     phases(seq, 'step8\n', 'step7\n', 0, -direction, timeline=True)]
             travel = max(abs(x) for _, x in step)
@@ -362,6 +389,7 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                 test_frames = [(frame, walk_scale(x)) for frame, x, _ in
                                phases(seq, 'testfoot\n', 'stepback\n', 0, -direction, timeline=True)]
                 walk_actions[f'testfoot_{name}'] = len(kid), 0, 0
+                step_records.update(range(len(kid), len(kid) + len(test_frames) - 1))
                 kid.extend((frame, 159 + x, direction) for frame, x in test_frames[:-1])
                 walk_actions[f'testfoot_{name}_end'] = len(kid), 0, 0
         # Original staircase faces left while moving up and to screen right.
@@ -497,6 +525,9 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
         actor_offsets = {}
 
         def world_actor_offset(pose, slot, is_enemy=False):
+            # The record supplies X. All stride lengths share the same art.
+            if not is_enemy and 121 <= pose[0] <= 132:
+                pose = (pose[0], 159, *pose[2:])
             key = pose, slot, is_enemy
             if key not in actor_offsets:
                 actor_offsets[key] = slot << 14 | len(slot_actors[slot]) * 2
@@ -537,7 +568,13 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
         if world:
             # WORLD records omit the shared baseline byte; place_actor adds it.
             flags = walk_pose_flags.get(i, 0)
-            flags |= (leading_edge(pose) + 16) << 3
+            edge = leading_edge(pose)
+            if i in step_records:
+                # Atomic steps need more than five bits of reach, but no per-pose DX.
+                walk_motion[i] = edge
+            else:
+                assert -16 <= edge < 16, (pose, edge)
+                flags |= (edge + 16) << 3
             scene.extend((f'pose_{i}:', f'    .db {pose[1]}',
                           f'    .dw {walk_draws[i]}',
                           f'    .db {walk_motion.get(i, 0) & 255},{flags}'))
@@ -566,6 +603,8 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                   f'strike_end = pose_{parry_start}' if combat_entry else 'strike_end = scene_end',
                   f'scratch = {scratch}'))
     if world:
+        scene.extend((f'careful_full = {walk_scale(11)}',
+                      f'careful_probe = {walk_scale(13) + 1}', *step_tables))
         stoop = world_script(seq, 'stoop\n', 'standup\n')
         crawl = world_script(seq, 'crawl\n', 'turndraw\n')
         standup = world_script(seq, 'standup\n', 'pickupsword\n')

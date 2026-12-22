@@ -428,23 +428,35 @@ world_careful_test:
     lxi d,testfoot_right_end
     jmp world_walk_start
 world_careful_off:
-    call world_dir_left
-    mvi a,walk_left_dx
-    jz world_careful_off_have
-    mvi a,walk_right_dx
-world_careful_off_have:
-    sta world_careful_dx
+    mvi a,careful_full
+    call world_fwd_to_screen
     jmp world_step_action
 world_careful_move:
     mov a,d
-    sta world_careful_dx
 world_step_action:
-    call world_dir_left
-    lxi h,walk_left
-    lxi d,walk_right
-    jz world_walk_start
-    lxi h,walk_right
-    lxi d,run_left
+    sta world_careful_dx
+    lxi h,careful_right
+    ora a
+    jp world_step_index
+    lxi h,careful_left
+    cma
+    inr a
+world_step_index:
+    dcr a
+    add a
+    add a
+    mov e,a
+    mvi d,0
+    dad d
+    mov c,m
+    inx h
+    mov b,m
+    inx h
+    mov e,m
+    inx h
+    mov d,m
+    mov h,b
+    mov l,c
 world_walk_start:
     shld cursor
     xchg
@@ -722,30 +734,55 @@ world_walk_after_move:
 ; barrier. A stride is shorter than one tile, so back up an unsupported
 ; endpoint until both body passage and foot support agree.
 world_careful_stride:
-    call world_dir_left
-    mvi d,walk_left_dx
-    jz world_careful_probe
-    mvi d,walk_right_dx
-world_careful_probe:
+    ; GETFWDDIST can reach 13 units at an edge. If the next tile
+    ; is clear, use the natural 11-unit stride instead (not step14).
+    mvi a,1
+    call world_careful_check
+    rnc
+    mvi a,careful_probe
+    call world_careful_check
+    mvi c,careful_probe
+    jnc world_careful_bound
+    mvi a,careful_full
+    call world_careful_check
+    rc
+    mvi c,careful_full
+world_careful_bound:
+    ; Within one tile, bisect the supported prefix [B,C) rather
+    ; than rechecking an unsupported seam for every screen pixel.
+    mvi b,0
+world_careful_bisect:
+    mov a,b
+    add c
+    rar
+    cmp b
+    jz world_careful_found
+    push b
+    push psw
+    call world_careful_check
+    pop d
+    pop b
+    jnc world_careful_limit
+    mov b,d
+    jmp world_careful_bisect
+world_careful_limit:
+    mov c,d
+    jmp world_careful_bisect
+world_careful_found:
+    ora a
+    rz
+    call world_fwd_to_screen
+    mov d,a
+    stc
+    ret
+world_careful_check:
+    call world_fwd_to_screen
+    mov d,a
     call world_anchor_lane
-    jc world_careful_seam
+    jc world_seam_floor_ok
     push d
     call world_probe_step_floor
     pop d
-world_careful_checked:
-    rc
-    mov a,d
-    ora a
-    jm world_careful_shorten_left
-    dcr d
-    jnz world_careful_probe
-    ret
-world_careful_seam:
-    call world_seam_floor_ok
-    jmp world_careful_checked
-world_careful_shorten_left:
-    inr d
-    jnz world_careful_probe
     ret
 
 ; A = wrapped target anchor from lane_step, D = signed candidate stride.
@@ -754,7 +791,7 @@ world_careful_shorten_left:
 world_seam_floor_ok:
     push d
     push psw
-    call world_probe_floor
+    call world_bleed_floor
     pop b
     jc world_seam_floor_ret
     mov a,d
@@ -1562,6 +1599,13 @@ world_fit_body_pose:
     rnc
 world_fit_body_ready:
     push h
+    cpi 1
+    jnz world_fit_flags
+    lxi d,world_pose_dx
+    dad d
+    mov a,m
+    jmp world_fit_reach
+world_fit_flags:
     lxi d,world_pose_flags
     dad d
     mov a,m
@@ -1570,6 +1614,7 @@ world_fit_body_ready:
     rrc
     ani 1fh
     sui 16
+world_fit_reach:
     mov d,a
     call world_anchor_lane
     jc world_fit_body_done
@@ -1635,6 +1680,18 @@ world_fit_body_move:
     jnc world_fit_body_done
     sui walk_anchor
     sta placement_dx
+    ; A deliberate step across a tested lip can reach masonry beyond
+    ; the gap. Fit the body, but let world_step_clip resolve the fall.
+    lda world_state
+    cpi 1
+    jnz world_fit_hit
+    lda world_foot_tested
+    ora a
+    jz world_fit_hit
+    lda world_careful_dx
+    ora a
+    jnz world_fit_body_done
+world_fit_hit:
     mvi a,1
     sta world_wall_hit
 world_fit_body_done:
@@ -1945,6 +2002,11 @@ world_motion_support:
     rz
     call world_probe_here_floor
     jc world_support_hazard
+    ; A careful step already fitted its recovery pose at the old
+    ; anchor. Its CHX is now committed: do not apply that reach twice.
+    lda world_state
+    cpi 1
+    jz world_step_off_floor
     ; A stride near a wall can overshoot the painted floor edge in the
     ; narrow perspective gap. Apply the body barrier first; only a real
     ; drop with no wall stop starts a fall.

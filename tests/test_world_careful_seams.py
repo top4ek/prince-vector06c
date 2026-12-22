@@ -19,7 +19,7 @@ def check(session, symbols, text, source, target, arrow, edge, outcome, renew):
         for code in (SHIFT, arrow):
             session.request(47, scancode=code, action=int(down))
 
-    direction, stride = (4, 14) if arrow == RIGHT else (1, -14)
+    direction, stride = (4, 19) if arrow == RIGHT else (1, -19)
     supported = outcome == 'floor'
     approach = 245 if arrow == RIGHT else 15
     initial = approach - stride if supported else approach
@@ -96,9 +96,9 @@ def check(session, symbols, text, source, target, arrow, edge, outcome, renew):
                 if state == IDLE and x == 9:
                     break
             elif room == dst:
-                assert x == 29 and state in (STEP, FALL), trace
+                assert x == 34 and state in (STEP, FALL), trace
                 if state == FALL:
-                    assert trace[-2][1][:3] == (target, 29, STEP), trace
+                    assert trace[-2][1][:3] == (target, 34, STEP), trace
                     break
             else:
                 assert x == edge and state in (STEP, IDLE), trace
@@ -112,6 +112,43 @@ def check(session, symbols, text, source, target, arrow, edge, outcome, renew):
           f'first change={changes[1]} worst visible gap={worst} {trace}')
 
 
+def check_phases(session, symbols, text, facing, row, edge, arrow, sign):
+    """Release during entry: the selected step must finish without a second command."""
+    room = symbols.address('walk_room_1')
+    for distance, offsets in (
+            (3, [0, 2, 3]),
+            (11, [0, 2, 3, 7, 10, 10, 10, 10]),
+            (30, [0, 2, 3, 9, 15, 21, 19, 19, 19, 19, 19, 19])):
+        x = edge - sign * distance
+        restart_at(session.request, session.run_frames, text, room, row, x, facing)
+        poses = []
+        previous = None
+        for code in (SHIFT, arrow):
+            session.request(47, scancode=code, action=1)
+        try:
+            for frame in range(90):
+                session.run_frames(1)
+                state = session.read(symbols.address('world_state'), 1)[0]
+                if state == IDLE and poses:
+                    break
+                if state == STEP:
+                    if not poses:
+                        for code in (SHIFT, arrow):
+                            session.request(47, scancode=code, action=0)
+                    cursor = int.from_bytes(session.read(symbols.address('cursor'), 2), 'little')
+                    if cursor != previous:
+                        poses.append(sign * (session.read(cursor, 1)[0] - 159))
+                        previous = cursor
+            else:
+                raise AssertionError((facing, distance, poses))
+        finally:
+            for code in (SHIFT, arrow):
+                session.request(47, scancode=code, action=0)
+        assert poses == offsets, (facing, distance, poses)
+        actual = (159 + session.read(symbols.address('placement_dx'), 1)[0]) % 256
+        assert actual == x + sign * min(distance, 19), (distance, actual)
+
+
 def main():
     text = replay.DEFAULT_LISTING.read_text()
     symbols = replay.Listing(text)
@@ -119,9 +156,11 @@ def main():
         disk = shutil.copyfile(replay.DEFAULT_DISK, Path(temp) / 'prince.fdd')
         with boot(disk) as session:
             start(session, symbols, text, 1, 0, 0)
+            check_phases(session, symbols, text, 4, 1, 111, RIGHT, 1)
+            check_phases(session, symbols, text, 1, 0, 85, LEFT, -1)
             for renew in (False, True):
-                check(session, symbols, text, 2, 3, RIGHT, 19, 'floor', renew)
-                check(session, symbols, text, 3, 2, LEFT, 241, 'floor', renew)
+                check(session, symbols, text, 2, 3, RIGHT, 24, 'floor', renew)
+                check(session, symbols, text, 3, 2, LEFT, 236, 'floor', renew)
             check(session, symbols, text, 1, 5, LEFT, 2, 'wall', True)
             check(session, symbols, text, 3, 9, RIGHT, 255, 'gap', True)
 

@@ -8,11 +8,21 @@
 ; normal seam transition; an unsupported destination still falls through
 ; world_motion_support.
 ;
+; Only the near strip can still support the foot. A rightward step
+; wrapping to low X (or leftward to high X) belongs to the neighbor.
+; All lane displacements are shorter than half the screen.
+world_bleed_floor:
+    mov c,a
+    xra d
+    mov a,c
+    jm world_probe_floor
+    ret                     ; XRA cleared carry
+
 ; Entered with A = target anchor and carry set from lane_step; D is
 ; already saved on the caller's stack.
 world_step_boundary:
     push psw
-    call world_probe_floor
+    call world_bleed_floor
     pop b
     jnc world_step_boundary_cross
     ; Staying in the room's bleed still uses the edge column's passage:
