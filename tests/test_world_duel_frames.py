@@ -8,7 +8,8 @@ from tests.room_entry import restart_at
 from tools import replay
 from tools.profile_world import boot, start
 
-# SHA-256 of successive distinct full frames (including HUD), reviewed on 5a8fff0.
+# SHA-256 of successive distinct full frames (including HUD). Death now
+# includes the start of resheathe while the guard lies on the floor.
 # Ignore repeated retraces; check timing separately. Each pair is normal, mirrored.
 FRAMES = {
     'hurt': (
@@ -16,8 +17,8 @@ FRAMES = {
         'cb5c4ab6d66f54eef5ad946496231ee2cbff8d141b17317ccc143d0d3b440f6f',
     ),
     'death': (
-        '06fda741cdfb2018832085cf92aef3fec35c50c334b6e314c1ee7b4a6ff2709f',
-        'c9d5e2d71ef0af9b423e5d29cb599948fa367af20c3cd63a48b3f19bc69540e9',
+        '3d2a3916f8a0fc8bdbd6477e0dd455e1b887d7a8ab9077334b7ebb382d94a39b',
+        '6060062b4ed1b75ea8876ff981bc1833fa784cba33ef8281c3554082052b415c',
     ),
     'column': (
         'ecd6ca9ff766799a09b80b4caf3e08c3d7c0aa1f9e3a3f7e579f6e407bb85824',
@@ -97,13 +98,17 @@ local pc = GetPC()
 if pc == {symbols.address('fdd_read')} then DrawText(1, 'read ' .. GetCC(), 0, 0)
 elseif pc == {symbols.address('world_combat_tick')} then DrawText(2, 'combat ' .. GetCC(), 0, 0) end
 ''')
-        with boot(disk) as session:
-            start(session, symbols, text, 1, 0, 0)
-            session.request(51, data=True)
-            session.request(84, name='reads', path=str(script), active=True)
-            for scene in FRAMES:
-                for mirror in (False, True):
-                    duel(session, symbols, text, scene, mirror)
+        # A restart during recovery can change the raster phase of the
+        # next staged duel. Isolate the full-display comparisons by scene.
+        for scene in FRAMES:
+            groups = ((False,), (True,)) if scene in ('column', 'death') else ((False, True),)
+            for mirrors in groups:
+                with boot(disk) as session:
+                    start(session, symbols, text, 1, 0, 0)
+                    session.request(51, data=True)
+                    session.request(84, name='reads', path=str(script), active=True)
+                    for mirror in mirrors:
+                        duel(session, symbols, text, scene, mirror)
 
 
 if __name__ == '__main__':
