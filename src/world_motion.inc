@@ -1155,10 +1155,22 @@ world_fall_landed:
     cz world_start_crouch
     jmp world_idle_floor_ok
 world_fall_med_land:
+    ; CTRL.S medland branches to hdland1 when the last life is lost.
+    lda world_life
+    dcr a
+    jz world_fall_hard_land
     call world_damage_prince
     jmp world_idle_floor_ok
 world_fall_hard_land:
     call world_kill_prince
+    ; SEQTABLE hardland: chx 3, chy -2, then hold 185 without dropdead.
+    ; The shared collapse bank already uses a -3 baseline (158 vs 161).
+    mvi a,world_hardland_forward
+    call world_pose_shift_fwd_ground
+    lxi h,world_band_base
+    dcr m
+    mvi a,world_death_last_frame
+    sta world_kid_frame
     jmp world_idle_floor_ok
 
 world_settle_band:

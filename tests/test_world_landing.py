@@ -70,16 +70,22 @@ def soft_landing(session, symbols, text, facing, hold):
     print(f'{facing=} {hold=} 107/108/109/stand={phases} control={frame}')
 
 
-def check(session, symbols, text, stories, room, row, life, pose):
+def check(session, symbols, text, stories, room, row, life, pose, facing=4, initial_hp=3):
     def read(name, size=1):
         return int.from_bytes(session.read(symbols.address(name), size), 'little')
 
     # The normal 70-frame settling period skips the entire shortest fall.
     restart_at(session.request, lambda count: session.run_frames(min(count, 30)),
-               text, symbols.address(f'walk_room_{room}'), row, 130, 4)
+               text, symbols.address(f'walk_room_{room}'), row, 130, facing)
     assert read('walk_room', 2) == symbols.address(f'walk_room_{room}')
-    assert (read('world_row'), read('placement_dx'), read('walk_direction')) == (row, 227, 4)
+    assert (read('world_row'), read('placement_dx'), read('walk_direction')) == (row, 227, facing)
     assert read('world_state') == FALL and read('world_life') == 3
+    if initial_hp != 3:
+        session.request(42, addr=symbols.address('world_life'), data=[initial_hp])
+        # Stage a vertical drop: reset momentum would carry the left-facing
+        # Prince past the receiving floor into the bottomless shaft.
+        for name in ('world_start_fall', 'world_fall_drift'):
+            session.request(42, addr=symbols.address(name), data=[0])
     contact = None
     previous = None
     recovery_ticks = set()
@@ -99,17 +105,22 @@ def check(session, symbols, text, stories, room, row, life, pose):
                 previous = field
             if contact is None:
                 if state == FALL:
-                    assert hp == 3, (stories, frame, hp)
+                    assert hp == initial_hp, (stories, frame, hp)
+                    fall_x = x
                     before = frame, read('world_row'), hp
                 else:
                     assert read('walk_room', 2) == symbols.address('walk_room_11')
                     assert (read('world_row'), state, hp, action) == (2, 0, life, pose)
                     contact, anchor = frame, x
+                    if pose == DEAD:
+                        assert anchor == fall_x + (5 if facing == 4 else -5)
                     session.request(47, scancode=RIGHT, action=1)
             else:
                 assert hp == life, (stories, frame, hp)
                 if pose == DEAD:
                     assert (state, action, x) == (0, DEAD, anchor)
+                    if frame >= contact + 10:
+                        assert changes[-1] < contact + 10, changes
                     if frame - contact == 90:
                         break
                 elif state in (1, 2):
@@ -119,14 +130,26 @@ def check(session, symbols, text, stories, room, row, life, pose):
                 else:
                     assert state == 0 and x == anchor, (stories, frame, state, x, action)
                     assert action in (0, pose)
+            if contact and pose == DEAD:
+                assert read('world_kid_frame') == 5, frame
+                assert read('world_band_base') == 16, frame
             session.run_frames(1)
         else:
             raise AssertionError(f'{stories}: no landing or movement after contact {contact}')
     finally:
         session.request(47, scancode=RIGHT, action=0)
     worst = max((b - a, a, b) for a, b in zip(changes, changes[1:]))
-    print(f'{stories}: before(frame,row,hp)={before} contact={contact} hp={hp} '
+    print(f'{stories}: {facing=} before(frame,row,hp)={before} contact={contact} hp={hp} '
           f'pose={pose} end={frame} worst visible gap={worst}')
+    if pose == DEAD:
+        for key in (162, DOWN):
+            session.request(47, scancode=key, action=1)
+        session.run_frames(20)
+        for key in (DOWN, 162):
+            session.request(47, scancode=key, action=0)
+        session.run_frames(200)
+        assert read('walk_room', 2) == symbols.address('walk_room_1')
+        assert read('world_life') == 3 and read('world_kid_combat') == 0
 
 
 def main():
@@ -141,9 +164,9 @@ def main():
                 for hold in (False, True):
                     soft_landing(session, symbols, text, facing, hold)
                     session.run_frames(30)
-            for case in [(2, 11, 0, 2, RECOVER), (3, 8, 2, 0, DEAD)]:
-                check(session, symbols, text, *case)
-                session.run_frames(30)
+                check(session, symbols, text, 3, 8, 2, 0, DEAD, facing)
+                check(session, symbols, text, 2, 11, 0, 0, DEAD, facing, initial_hp=1)
+            check(session, symbols, text, 2, 11, 0, 2, RECOVER)
 
 
 if __name__ == '__main__':
