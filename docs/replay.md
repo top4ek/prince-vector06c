@@ -231,6 +231,31 @@ Only changed frames after the edge qualify; cleanup releases are excluded.
 The tool checks for a pixel change, not attribution or earliest response.
 Parity exit codes still apply, even when the response delays match.
 
+## Comparing reviewed pose deadlines
+
+Use the intended pose schedule, not the baseline's actual change times.
+Review adjacent frames in both captures for the first appearance of each
+scheduled pose. For example, for a 4/5-retrace sequence:
+
+```sh
+echo '[[4,4,6],[9,"hold"],[13,null,13],[18,18,null],[22,"transition"]]' > build/due.json
+python -m tools.compare_replays baseline.json candidate.json --deadlines build/due.json
+```
+
+Rows are `[deadline, baseline arrival, candidate arrival]` in retraces from
+the same capture origin. Use `null` for a pose not seen by capture end;
+omit unreviewed deadlines. Mark planned holds and room transitions as shown.
+Deadlines and each build's observed arrivals must independently increase
+within 1 through the last captured retrace. Only changed frames qualify;
+the reviewer must distinguish poses from unrelated changes.
+
+Here the candidate misses deadlines 4 (two retraces late) and 18 (missing),
+but recovers deadline 13. `new_misses` and `recovered` compare against the
+other build at the same deadline. `worst_lateness` counts observed poses
+only (zero for early/on-time, `null` if none observed). Missing and late
+both count towards `misses`. Exclusions are listed separately. Parity exit
+codes still apply; the schedule is evidence, not an automatic release gate.
+
 ## Scope and limitations
 
 This tool provides replay/capture diagnostics for M0-RES02 and PERF-07(a). It
