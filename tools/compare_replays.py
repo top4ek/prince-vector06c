@@ -103,6 +103,8 @@ def visible_intervals(report):
     previous = report['initial']['frame']['sha256']
     changes = []
     histogram = {}
+    worst = None
+    worst_pairs = []
     for frame in report['frames']:
         current = frame['frame_sha256']
         if current == previous:
@@ -111,13 +113,19 @@ def visible_intervals(report):
         if changes:
             gap = index - changes[-1]
             histogram[gap] = histogram.get(gap, 0) + 1
+            if worst is None or gap > worst:
+                worst = gap
+                worst_pairs.clear()
+            if gap == worst:
+                worst_pairs.append([changes[-1], index])
         changes.append(index)
         previous = current
     count = len(report['frames'])
     return {
         'changes': changes,
         'interval_counts': histogram,
-        'worst': max(histogram, default=None),
+        'worst': worst,
+        'worst_pairs': worst_pairs,
         'leading_unchanged': changes[0] - 1 if changes else count,
         'trailing_unchanged': count - changes[-1] if changes else 0,
     }
