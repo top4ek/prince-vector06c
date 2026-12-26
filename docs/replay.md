@@ -215,9 +215,13 @@ print the first mismatch on stderr; incomparable reports exit 2 without JSON.
 Run `python -m tools.compare_replays baseline.json candidate.json --intervals`
 on two comparable `--vram` reports. JSON on stdout lists the retraces where
 the visible frame changed, counts by interval length and the longest interval
-in retraces. `worst_delta` is candidate minus baseline. Fewer than two changes
-leave the worst interval and its delta `null`. Unchanged retraces before the
-first and after the last change are separate; a static run counts only as leading.
+in retraces. Each build's `worst_pairs` lists all `[start, end]` retraces
+where visible changes bracket that longest interval. For example, `[5, 8]`
+means the image at 5 stayed unchanged through 7 and changed at 8.
+`worst_delta` is candidate minus baseline. Fewer than two changes
+leave `worst_pairs` empty and the worst interval and its delta `null`.
+Unchanged retraces before the first and after the last change are separate;
+a static run counts only as leading.
 Any pixel change counts, including scenery. This does not measure pose deadlines
 or input latency. Exit status remains 0 for parity, 1 for a visible or VRAM
 difference (first mismatch on stderr), 2 for incomparable inputs.
