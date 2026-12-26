@@ -123,6 +123,60 @@ def visible_intervals(report):
     }
 
 
+def _require_change(report, name, end):
+    frames = report['frames']
+    previous = (frames[end - 2]['frame_sha256'] if end > 1
+                else report['initial']['frame']['sha256'])
+    if frames[end - 1]['frame_sha256'] == previous:
+        raise ValueError(f'{name}: no visible change at retrace {end}')
+
+
+def reviewed_deadlines(baseline, candidate, schedule):
+    """Compare reviewed pose arrivals, not arbitrary full-screen changes."""
+    if not isinstance(schedule, list) or not schedule:
+        raise ValueError('expected a nonempty deadline list')
+    names = ('baseline', 'candidate')
+    result = {name: {'late': [], 'missing': [], 'worst_lateness': None}
+              for name in names}
+    result.update(excluded=[], new_misses=[], recovered=[])
+    previous_due = 0
+    previous = dict.fromkeys(names, 0)
+    for row in schedule:
+        if not isinstance(row, list) or len(row) not in (2, 3):
+            raise ValueError('expected [due, baseline, candidate] or [due, reason]')
+        due = row[0]
+        if type(due) is not int or not previous_due < due <= len(baseline['frames']):
+            raise ValueError(f'invalid or unordered deadline: {due}')
+        previous_due = due
+        if len(row) == 2:
+            if row[1] not in ('hold', 'transition'):
+                raise ValueError('expected hold or transition')
+            result['excluded'].append(row)
+            continue
+        missed = []
+        for name, report, arrival in zip(names, (baseline, candidate), row[1:]):
+            stats = result[name]
+            if arrival is None:
+                stats['missing'].append(due)
+                missed.append(True)
+                continue
+            if type(arrival) is not int or not previous[name] < arrival <= len(report['frames']):
+                raise ValueError(f'{name}: invalid or unordered arrival at deadline {due}')
+            _require_change(report, name, arrival)
+            previous[name] = arrival
+            delay = max(0, arrival - due)
+            stats['worst_lateness'] = max(stats['worst_lateness'] or 0, delay)
+            if delay:
+                stats['late'].append({'due': due, 'arrival': arrival, 'delay': delay})
+            missed.append(delay > 0)
+        if missed[0] != missed[1]:
+            result['new_misses' if missed[1] else 'recovered'].append(due)
+    for name in names:
+        stats = result[name]
+        stats['misses'] = len(stats['late']) + len(stats['missing'])
+    return result
+
+
 def response_latency(baseline, candidate, index, left, right):
     """Measure a reviewed action after a matched key edge, in retraces."""
     if not 0 <= index < len(baseline['inputs']):
@@ -135,10 +189,7 @@ def response_latency(baseline, candidate, index, left, right):
         frames = report['frames']
         if not start < end <= len(frames):
             raise ValueError(f'{name}: select a captured retrace after the input')
-        previous = (frames[end - 2]['frame_sha256'] if end > 1
-                    else report['initial']['frame']['sha256'])
-        if frames[end - 1]['frame_sha256'] == previous:
-            raise ValueError(f'{name}: no visible change at retrace {end}')
+        _require_change(report, name, end)
     return {'index': index, 'edge': edge, 'baseline': left - start,
             'candidate': right - start, 'delta': right - left}
 
@@ -151,6 +202,8 @@ def main():
                         help='print mismatch ranges and recovery retraces by channel as JSON')
     parser.add_argument('--intervals', action='store_true',
                         help='print visible change intervals as JSON on stdout')
+    parser.add_argument('--deadlines', type=Path,
+                        help='compare reviewed pose arrivals from a JSON schedule')
     parser.add_argument('--response', nargs=3, type=int, action='append',
                         metavar=('INPUT_INDEX', 'BASE_FRAME', 'CAND_FRAME'),
                         help='compare reviewed action retraces for a zero-based input index')
@@ -162,6 +215,9 @@ def main():
         if args.windows:
             result['windows'] = {}
         difference = compare(baseline, candidate, windows=result.get('windows'))
+        if args.deadlines:
+            result['deadlines'] = reviewed_deadlines(
+                baseline, candidate, json.loads(args.deadlines.read_text()))
         if args.response:
             result['responses'] = [response_latency(baseline, candidate, *selection)
                                    for selection in args.response]

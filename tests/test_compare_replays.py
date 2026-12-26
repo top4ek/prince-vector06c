@@ -1,6 +1,6 @@
 import unittest
 
-from tools.compare_replays import compare, response_latency, visible_intervals
+from tools.compare_replays import compare, response_latency, reviewed_deadlines, visible_intervals
 
 
 def report(disk):
@@ -26,6 +26,37 @@ class CompareReplays(unittest.TestCase):
     def setUp(self):
         self.a = report('baseline.fdd')
         self.b = report('candidate.fdd')
+
+    def test_deadlines_distinguish_late_missing_and_excluded(self):
+        for capture in (self.a, self.b):
+            capture['frames'] = [{'frame_sha256': str(i) * 64} for i in range(7)]
+        result = reviewed_deadlines(self.a, self.b, [
+            [1, 1, 3], [2, 'hold'], [4, None, 4], [5, 'transition'],
+            [6, 6, None], [7, 7, 7],
+        ])
+        self.assertEqual(result['excluded'], [[2, 'hold'], [5, 'transition']])
+        self.assertEqual(result['new_misses'], [1, 6])
+        self.assertEqual(result['recovered'], [4])
+        self.assertEqual(result['baseline']['worst_lateness'], 0)
+        self.assertEqual(result['candidate'], {
+            'late': [{'due': 1, 'arrival': 3, 'delay': 2}],
+            'missing': [6], 'worst_lateness': 2, 'misses': 2,
+        })
+
+    def test_missing_is_not_zero_delay(self):
+        result = reviewed_deadlines(self.a, self.b, [[1, None, None]])
+        self.assertIsNone(result['baseline']['worst_lateness'])
+        self.assertEqual(result['new_misses'], [])
+        self.assertEqual(result['baseline']['misses'], 1)
+
+    def test_invalid_deadlines(self):
+        self.a['frames'][0]['frame_sha256'] = 'a' * 64
+        for rows in ([], {}, [1], [[1, 'pause']], [[True, None, None]],
+                     [[0, None, None]], [[3, None, None]], [[1, False, None]],
+                     [[1, 3, None]], [[1, None, 2]], [[2, 'hold'], [1, 'hold']],
+                     [[1, 2, None], [2, 1, None]], [[1, 1, None], [2, 1, None]]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                reviewed_deadlines(self.a, self.b, rows)
 
     def test_reviewed_response_skips_unrelated_change(self):
         for capture in (self.a, self.b):
