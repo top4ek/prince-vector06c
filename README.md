@@ -42,7 +42,8 @@ Changing stories within a room does not require a disk read.
 | **Ctrl + ↓** | Restart the level, including after defeat or completion. |
 
 To leave the starting cell, descend to the bottom story and let the loose floor panel fall.
-The sword is in room 15; fights take place in the rooms with guards, not in a separate arena.
+In room 15, press **Shift** to take the sword. The screen flashes white three times before the Prince puts it away.
+Fights take place in the rooms with guards, not in a separate arena.
 Pressure plates control gates according to the original map.
 The upper ledge plate in room 9 opens the exit; stand in front of the open staircase and press **↑** to finish the level.
 The status bar starts at 60 minutes and counts down with gameplay.
