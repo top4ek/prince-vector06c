@@ -191,6 +191,18 @@ frames/measurement, and the report lists every write under `staging`:
   report. Use `--artifacts` to inspect pixels; the JSON report remains the
   primary reviewable evidence.
 
+## Comparing visible intervals
+
+Run `python -m tools.compare_replays baseline.json candidate.json --intervals`
+on two comparable `--vram` reports. JSON on stdout lists the retraces where
+the visible frame changed, counts by interval length and the longest interval
+in retraces. `worst_delta` is candidate minus baseline. Fewer than two changes
+leave the worst interval and its delta `null`. Unchanged retraces before the
+first and after the last change are separate; a static run counts only as leading.
+Any pixel change counts, including scenery. This does not measure pose deadlines
+or input latency. Exit status remains 0 for parity, 1 for a visible or VRAM
+difference (first mismatch on stderr), 2 for incomparable inputs.
+
 ## Scope and limitations
 
 This tool provides replay/capture diagnostics for M0-RES02 and PERF-07(a). It
