@@ -1,6 +1,6 @@
 import unittest
 
-from tools.compare_replays import compare, visible_intervals
+from tools.compare_replays import compare, response_latency, visible_intervals
 
 
 def report(disk):
@@ -26,6 +26,30 @@ class CompareReplays(unittest.TestCase):
     def setUp(self):
         self.a = report('baseline.fdd')
         self.b = report('candidate.fdd')
+
+    def test_reviewed_response_skips_unrelated_change(self):
+        for capture in (self.a, self.b):
+            capture['inputs'] = [{'retrace': 0, 'scancode': key, 'action': 'down'}
+                                 for key in (42, 79)]
+            capture['frames'][0]['frame_sha256'] = 'f' * 64
+        self.assertEqual(response_latency(self.a, self.b, 1, 2, 1), {
+            'index': 1, 'edge': {'retrace': 0, 'scancode': 79, 'action': 'down'},
+            'baseline': 2, 'candidate': 1, 'delta': -1,
+        })
+
+    def test_response_requires_change_after_measured_edge(self):
+        for capture in (self.a, self.b):
+            capture['inputs'] = [{'retrace': 1, 'scancode': 79, 'action': 'up'},
+                                 {'retrace': 2, 'cleanup': True}]
+            capture['frames'][0]['frame_sha256'] = 'f' * 64
+        self.assertEqual(response_latency(self.a, self.b, 0, 2, 2)['baseline'], 1)
+        for selection in [(-1, 2, 2), (2, 2, 2), (1, 2, 2), (0, 1, 2),
+                          (0, 0, 2), (0, 2, 3)]:
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                response_latency(self.a, self.b, *selection)
+        self.b['frames'][1]['frame_sha256'] = 'f' * 64
+        with self.assertRaisesRegex(ValueError, 'candidate: no visible change'):
+            response_latency(self.a, self.b, 0, 2, 2)
 
     def test_static_and_single_change(self):
         self.assertEqual(visible_intervals(self.a), {

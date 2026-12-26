@@ -107,17 +107,44 @@ def visible_intervals(report):
     }
 
 
+def response_latency(baseline, candidate, index, left, right):
+    """Measure a reviewed action after a matched key edge, in retraces."""
+    if not 0 <= index < len(baseline['inputs']):
+        raise ValueError('input index outside replay')
+    edge = baseline['inputs'][index]
+    start = edge['retrace']
+    if edge.get('cleanup') or not 0 <= start < len(baseline['frames']):
+        raise ValueError('expected a measured input edge')
+    for name, report, end in (('baseline', baseline, left), ('candidate', candidate, right)):
+        frames = report['frames']
+        if not start < end <= len(frames):
+            raise ValueError(f'{name}: select a captured retrace after the input')
+        previous = (frames[end - 2]['frame_sha256'] if end > 1
+                    else report['initial']['frame']['sha256'])
+        if frames[end - 1]['frame_sha256'] == previous:
+            raise ValueError(f'{name}: no visible change at retrace {end}')
+    return {'index': index, 'edge': edge, 'baseline': left - start,
+            'candidate': right - start, 'delta': right - left}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
     parser.add_argument('--intervals', action='store_true',
                         help='print visible change intervals as JSON on stdout')
+    parser.add_argument('--response', nargs=3, type=int, action='append',
+                        metavar=('INPUT_INDEX', 'BASE_FRAME', 'CAND_FRAME'),
+                        help='compare reviewed action retraces for a zero-based input index')
+    result = {}
     args = parser.parse_args()
     try:
         baseline = json.loads(args.baseline.read_text())
         candidate = json.loads(args.candidate.read_text())
         difference = compare(baseline, candidate)
+        if args.response:
+            result['responses'] = [response_latency(baseline, candidate, *selection)
+                                   for selection in args.response]
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         parser.error(f'incomparable reports: {exc}')
     if args.intervals:
@@ -126,10 +153,12 @@ def main():
         delta = None
         if left['worst'] is not None and right['worst'] is not None:
             delta = right['worst'] - left['worst']
-        print(json.dumps({'baseline': left, 'candidate': right, 'worst_delta': delta}))
+        result.update(baseline=left, candidate=right, worst_delta=delta)
+    if result:
+        print(json.dumps(result))
     if difference:
         parser.exit(1, difference + '\n')
-    if not args.intervals:
+    if not result:
         print(f"Visible frames and VRAM match at retraces 0–{len(baseline['frames'])}")
 
 
