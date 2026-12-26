@@ -574,6 +574,7 @@ world_disengage:
     lda world_kid_combat
     cpi world_ready
     rnz
+world_start_resheathe:
     mvi a,world_resheathe
     jmp world_begin_sheathe
 
@@ -624,7 +625,7 @@ world_end_kid_move:
     rc
     lda world_kid_combat
     cpi world_pickup
-    jz world_clear_kid_move
+    jz world_start_resheathe
     cpi world_drink
     jz world_clear_kid_move
     cpi world_hurt
@@ -1493,7 +1494,7 @@ world_time_glyphs:
     .db 7,1,7,5,7           ; 9
 
 world_health_art: .incbin "../build/health.bin"
-world_action_lengths: .db 1,6,8,2,5,6,3,2,14,1,21
+world_action_lengths: .db 1,6,8,2,5,6,3,2,9,1,21
 world_prince_art:
     .dw world_prince_ready_left,world_prince_ready_right
     .dw world_prince_draw_left,world_prince_draw_right

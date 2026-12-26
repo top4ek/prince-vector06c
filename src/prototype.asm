@@ -277,6 +277,23 @@ frame:
     hlt
 .endif
 start_pose:
+.if WORLD && PROFILE == 0
+    ; Alternate white and normal on the six committed ticks of pose 229.
+    ; Program during blanking, before the beam wait, without delaying input.
+    lda world_kid_combat
+    cpi world_pickup
+    jnz pose_palette_ready
+    lda world_kid_frame
+    cpi 6
+    jnc pose_palette_ready
+    ani 1
+    lxi h,palette
+    jnz pickup_palette
+    lxi h,white_palette
+pickup_palette:
+    call set_palette
+pose_palette_ready:
+.endif
     xra a
     sta retraces
 .if GUARD_DRILL
@@ -3773,6 +3790,10 @@ gate_background_row:
     ret
 .endif
 
+.if WORLD && PROFILE == 0
+white_palette:
+    .db 255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255
+.endif
 palette:
     ; Hardware index bits 3..0 are 8000, A000, C000, E000.
     ; Recesses, highlights and masonry; actor colors take priority.

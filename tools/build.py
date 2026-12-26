@@ -183,7 +183,7 @@ def _world_actor_actions(seq):
         ('block', (169, 150, 161, 162)),
         ('hurt', (172, 173, 174, 156, 157)),
         ('dead', (179, 180, 181, 182, 183, 185)),
-        ('pickup', (107, 108, 109, 229, 229, 230, 231, 232, 233, 234, 239, 240, 133, 134)),
+        ('pickup', (229,) * 6 + (230, 231, 232)),
         ('crouch', tuple(frame for frame, _, _ in stoop + crawl)),
         ('standup', tuple(frame for frame, _, _ in standup)),
         ('bump', tuple(frame for frame, _, _ in bump)),

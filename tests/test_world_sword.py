@@ -41,21 +41,37 @@ def check(session, symbols, text):
     restart_at(session.request, session.run_frames, text, room, 2, 92, 1)
     session.run_frames(30)
     key(160, True)
-    strip = Image.new('RGBA', (8 * 144, 4 * 72))
+    strip = Image.new('RGBA', (8 * 144, 20 * 72))
+    phases = []
+    flashes = []
+    backdrop = frame().crop((0, 0, 512, 150))
+    health = frame().crop((0, 244, 128, 256))
     taken = None
-    for i in range(32):
+    for i in range(160):
         if i == 24:
             key(160, False)
         image = frame()
         strip.paste(image.crop((96, 172, 240, 244)), (i % 8 * 144, i // 8 * 72))
         if get('world_sword') and taken is None:
             taken = i
-        if get('world_kid_combat') == 9:
-            assert taken is not None
+        phase = get('world_kid_combat'), get('world_kid_frame')
+        if not phases or phases[-1][1] != phase:
+            phases.append((i, phase))
+        if image.crop((0, 0, 512, 150)) != backdrop:
+            assert all(lo == hi and lo >= 192 for lo, hi in image.getextrema()[:3]), i
+            if not flashes or flashes[-1][1] != i:
+                flashes.append([i, i])
+            flashes[-1][1] += 1
+        else:
+            assert image.crop((0, 244, 128, 256)) == health, i
         session.run_frames(1)
     strip.save('build/sword-take.png')
     assert taken is not None and 0 < taken < 24
-    session.run_frames(128)
+    print('White retraces [start,end):', flashes, 'phases:', phases)
+    assert len(flashes) == 3 and all(0 < end - begin <= 5 for begin, end in flashes)
+    assert [p for _, p in phases if p[0] in (9, 16)] == (
+        [(9, n) for n in range(9)] + [(16, n) for n in range(18)])
+    assert not get('world_kid_combat') and get('world_sword')
 
     def clean(label):
         assert get('walk_room', 2) == room
@@ -67,9 +83,10 @@ def check(session, symbols, text):
             session.run_frames(1)
 
     key(39, True)
-    session.run_frames(90)
+    # Resheathing backs away from the item, so sample before the earlier blackout.
+    session.run_frames(78)
     clean('depart')
-    session.run_frames(14)
+    session.run_frames(26)
     key(39, False)
     session.run_frames(100)
     assert get('walk_room', 2) == addr('walk_room_10') and get('world_sword')
