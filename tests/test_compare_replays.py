@@ -88,6 +88,29 @@ class CompareReplays(unittest.TestCase):
         vram['sha256'] = vram['planes']['2'] = 'f' * 64
         self.assertEqual(compare(self.a, self.b), 'retrace 1: VRAM, plane 2')
 
+    def test_independent_recovery_and_unresolved_tail(self):
+        windows = {}
+        self.assertIsNone(compare(self.a, self.b, windows=windows))
+        self.assertEqual(windows, {})
+        self.b['initial']['frame']['sha256'] = 'f' * 64
+        self.b['frames'][1]['frame_sha256'] = 'f' * 64
+        for plane, frame in zip('28', self.b['frames']):
+            frame['vram']['sha256'] = frame['vram']['planes'][plane] = 'f' * 64
+        self.assertEqual(compare(self.a, self.b, windows=windows), 'retrace 0: visible frame')
+        self.assertEqual(windows, {
+            'visible frame': [{'start': 0, 'end': 0, 'recovered_at': 1},
+                              {'start': 2, 'end': 2, 'recovered_at': None}],
+            'VRAM': [{'start': 1, 'end': 2, 'recovered_at': None}],
+            'plane 2': [{'start': 1, 'end': 1, 'recovered_at': 2}],
+            'plane 8': [{'start': 2, 'end': 2, 'recovered_at': None}],
+        })
+
+    def test_invalid_tail_after_visible_mismatch(self):
+        self.b['initial']['frame']['sha256'] = 'f' * 64
+        self.b['frames'][-1]['vram']['sha256'] = ''
+        with self.assertRaisesRegex(ValueError, 'invalid SHA-256'):
+            compare(self.a, self.b, windows={})
+
     def test_incomparable(self):
         for change in (
             lambda b: b['frames'].pop(),

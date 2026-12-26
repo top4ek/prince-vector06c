@@ -191,6 +191,17 @@ frames/measurement, and the report lists every write under `staging`:
   report. Use `--artifacts` to inspect pixels; the JSON report remains the
   primary reviewable evidence.
 
+## Locating persistent differences
+
+Run `python -m tools.compare_replays baseline.json candidate.json --windows`
+on two `--vram` captures. JSON `windows` lists only channels that differ
+(`visible frame`, `VRAM`, and individual planes such as `plane 2`). Each run
+spans `start` through `end` inclusive, with 0 denoting the initial snapshot.
+`recovered_at` is the next matching retrace for that channel, or `null` if
+the capture ended before recovery. A match produces an empty `windows` object.
+Combine with `--intervals` or `--response`. Differences still exit 1 and
+print the first mismatch on stderr; incomparable reports exit 2 without JSON.
+
 ## Comparing visible intervals
 
 Run `python -m tools.compare_replays baseline.json candidate.json --intervals`
