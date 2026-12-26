@@ -1,0 +1,60 @@
+import unittest
+
+from tools.compare_replays import compare
+
+
+def report(disk):
+    def snapshot():
+        return {'sha256': 'a' * 64, 'planes': {p: 'b' * 64 for p in '1248'}}
+
+    return {
+        'schema': 1, 'scenario': {'sha256': 'c' * 64, 'frames': 2},
+        'provenance': {
+            'disk': {'path': disk}, 'boot_rom': {'sha256': 'd' * 64},
+            'emulator': {'version': '1', 'protocol_version': 2},
+            'emulator_argv': ['v6emul', '--boot-rom', 'boot', '-fdd', disk],
+        },
+        'capture': {'vram': True}, 'inputs': [], 'boot': {}, 'staging': [],
+        'initial': {'frame': {'width': 1, 'height': 1, 'sha256': 'e' * 64},
+                    'vram': snapshot()},
+        'frames': [{'retrace': i, 'frame_sha256': 'e' * 64, 'vram': snapshot()}
+                   for i in (1, 2)],
+    }
+
+
+class CompareReplays(unittest.TestCase):
+    def setUp(self):
+        self.a = report('baseline.fdd')
+        self.b = report('candidate.fdd')
+
+    def test_build_paths_and_symbol_relocation(self):
+        for address, capture in enumerate((self.a, self.b)):
+            capture['staging'] = [{'symbol': 'room', 'address': address, 'data': [5]}]
+        self.assertIsNone(compare(self.a, self.b))
+
+    def test_initial_visible_difference_precedes_final_plane_difference(self):
+        self.b['frames'][-1]['vram']['planes']['8'] = 'f' * 64
+        self.assertEqual(compare(self.a, self.b), 'retrace 2: plane 8')
+        self.b['initial']['frame']['sha256'] = 'f' * 64
+        self.assertEqual(compare(self.a, self.b), 'retrace 0: visible frame')
+
+    def test_transient_hidden_difference(self):
+        vram = self.b['frames'][0]['vram']
+        vram['sha256'] = vram['planes']['2'] = 'f' * 64
+        self.assertEqual(compare(self.a, self.b), 'retrace 1: VRAM, plane 2')
+
+    def test_incomparable(self):
+        for change in (
+            lambda b: b['frames'].pop(),
+            lambda b: b['frames'][1].update(retrace=1),
+            lambda b: b['inputs'].append({'frame': 1}),
+            lambda b: b['provenance']['emulator_argv'].append('--extra'),
+            lambda b: b['provenance']['emulator'].update(version='2'),
+            lambda b: b['provenance']['boot_rom'].update(sha256='f' * 64),
+            lambda b: b['scenario'].update(sha256='f' * 64),
+            lambda b: b['frames'][1]['vram']['planes'].update({'1': ''}),
+        ):
+            candidate = report('other.fdd')
+            change(candidate)
+            with self.assertRaises(ValueError):
+                compare(self.a, candidate)

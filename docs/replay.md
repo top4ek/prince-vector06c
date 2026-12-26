@@ -44,6 +44,19 @@ xvfb-run -a python -m tools.replay \
   --output build/replay-vram.json
 ```
 
+For renderer comparisons, run the `--vram` command in both worktrees with
+the same scenario, emulator and boot ROM. From the baseline checkout run:
+
+```sh
+python -m tools.compare_replays build/replay-vram.json ../candidate/build/replay-vram.json
+```
+
+Exit 0 means the visible frame and physical VRAM hashes match at every
+retrace, including 0. Exit 1 identifies the first difference and affected
+plane weights; inspect the corresponding artifacts in both directories.
+Exit 2 means the captures are incomplete or not comparable. Disk and listing
+identity may differ. This checks output parity, not timing or game state.
+
 `tests/test_world_start.py` uses this same module and scenario; it is the
 cold-boot RIGHT-run regression. Unit tests for scenario validation, listing
 symbols, staging enforcement, input timing, failure cleanup and artifacts run
