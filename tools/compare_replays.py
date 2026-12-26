@@ -198,6 +198,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
+    parser.add_argument('--identity', action='store_true',
+                        help='include disk hashes and shared replay identity in JSON')
     parser.add_argument('--windows', action='store_true',
                         help='print mismatch ranges and recovery retraces by channel as JSON')
     parser.add_argument('--intervals', action='store_true',
@@ -215,6 +217,18 @@ def main():
         if args.windows:
             result['windows'] = {}
         difference = compare(baseline, candidate, windows=result.get('windows'))
+        if args.identity:
+            provenance = baseline['provenance']
+            emulator = provenance['emulator']
+            result['identity'] = {
+                'baseline_disk_sha256': digest(provenance['disk']['sha256']),
+                'candidate_disk_sha256': digest(candidate['provenance']['disk']['sha256']),
+                'scenario_sha256': baseline['scenario']['sha256'],
+                'boot_rom_sha256': provenance['boot_rom']['sha256'],
+                'emulator_version': emulator['version'],
+                'protocol_version': emulator['protocol_version'],
+                'retraces': len(baseline['frames']),
+            }
         if args.deadlines:
             result['deadlines'] = reviewed_deadlines(
                 baseline, candidate, json.loads(args.deadlines.read_text()))

@@ -1,4 +1,9 @@
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.compare_replays import compare, response_latency, reviewed_deadlines, visible_intervals
 
@@ -26,6 +31,38 @@ class CompareReplays(unittest.TestCase):
     def setUp(self):
         self.a = report('baseline.fdd')
         self.b = report('candidate.fdd')
+
+    def identity(self, status):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ('base.json', 'candidate.json')]
+            for path, capture in zip(paths, (self.a, self.b)):
+                path.write_text(json.dumps(capture))
+            run = subprocess.run([sys.executable, '-m', 'tools.compare_replays',
+                                  *paths, '--identity', '--intervals'],
+                                 capture_output=True, text=True)
+        self.assertEqual(run.returncode, status, run.stderr)
+        return run.stdout
+
+    def test_identity_survives_parity_failure(self):
+        self.a['provenance']['disk']['sha256'] = '1' * 64
+        self.b['provenance']['disk']['sha256'] = '2' * 64
+        self.b['frames'][1]['frame_sha256'] = 'f' * 64
+        result = json.loads(self.identity(1))
+        self.assertEqual(result['candidate']['changes'], [2])
+        self.assertEqual(result['identity'], {
+            'baseline_disk_sha256': '1' * 64, 'candidate_disk_sha256': '2' * 64,
+            'scenario_sha256': 'c' * 64, 'boot_rom_sha256': 'd' * 64,
+            'emulator_version': '1', 'protocol_version': 2, 'retraces': 2,
+        })
+
+    def test_identity_requires_valid_disks_but_allows_same_image(self):
+        self.a['provenance']['disk']['sha256'] = '1' * 64
+        self.assertEqual(self.identity(2), '')
+        self.b['provenance']['disk']['sha256'] = '1' * 64
+        self.assertEqual(json.loads(self.identity(0))['identity']['candidate_disk_sha256'],
+                         '1' * 64)
+        self.a['provenance']['disk']['sha256'] = 'x' * 64
+        self.assertEqual(self.identity(2), '')
 
     def test_deadlines_distinguish_late_missing_and_excluded(self):
         for capture in (self.a, self.b):
