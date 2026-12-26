@@ -203,6 +203,23 @@ Any pixel change counts, including scenery. This does not measure pose deadlines
 or input latency. Exit status remains 0 for parity, 1 for a visible or VRAM
 difference (first mismatch on stderr), 2 for incomparable inputs.
 
+## Comparing reviewed input responses
+
+Inspect adjacent PNGs in each capture to identify the first visible action
+caused by the selected key, ignoring unrelated animation. For example, if
+`inputs[0]` was sent after retrace 3 and the action first appears at 8 and 9:
+
+```sh
+python -m tools.compare_replays baseline.json candidate.json --response 0 8 9
+```
+
+`responses` reports the logged edge and delays of 5 and 6 retraces (`delta`
++1, candidate minus baseline). Repeat `--response` for more edges or combine
+with `--intervals`. The zero-based index distinguishes simultaneous keys.
+Only changed frames after the edge qualify; cleanup releases are excluded.
+The tool checks for a pixel change, not attribution or earliest response.
+Parity exit codes still apply, even when the response delays match.
+
 ## Scope and limitations
 
 This tool provides replay/capture diagnostics for M0-RES02 and PERF-07(a). It
