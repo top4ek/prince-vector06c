@@ -1,6 +1,6 @@
 import unittest
 
-from tools.compare_replays import compare
+from tools.compare_replays import compare, visible_intervals
 
 
 def report(disk):
@@ -26,6 +26,27 @@ class CompareReplays(unittest.TestCase):
     def setUp(self):
         self.a = report('baseline.fdd')
         self.b = report('candidate.fdd')
+
+    def test_static_and_single_change(self):
+        self.assertEqual(visible_intervals(self.a), {
+            'changes': [], 'interval_counts': {}, 'worst': None,
+            'leading_unchanged': 2, 'trailing_unchanged': 0,
+        })
+        self.a['frames'][-1]['frame_sha256'] = 'f' * 64
+        self.assertEqual(visible_intervals(self.a), {
+            'changes': [2], 'interval_counts': {}, 'worst': None,
+            'leading_unchanged': 1, 'trailing_unchanged': 0,
+        })
+
+    def test_return_to_initial_pixels_and_partial_holds(self):
+        self.a['frames'] = [
+            {'retrace': i, 'frame_sha256': pixel * 64}
+            for i, pixel in enumerate('ffeedddfff', 1)
+        ]
+        self.assertEqual(visible_intervals(self.a), {
+            'changes': [1, 3, 5, 8], 'interval_counts': {2: 2, 3: 1},
+            'worst': 3, 'leading_unchanged': 0, 'trailing_unchanged': 2,
+        })
 
     def test_build_paths_and_symbol_relocation(self):
         for address, capture in enumerate((self.a, self.b)):

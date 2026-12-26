@@ -82,19 +82,55 @@ def compare(baseline, candidate):
     return first
 
 
+def visible_intervals(report):
+    """Count complete change-to-change gaps in a validated replay."""
+    previous = report['initial']['frame']['sha256']
+    changes = []
+    histogram = {}
+    for frame in report['frames']:
+        current = frame['frame_sha256']
+        if current == previous:
+            continue
+        index = frame['retrace']
+        if changes:
+            gap = index - changes[-1]
+            histogram[gap] = histogram.get(gap, 0) + 1
+        changes.append(index)
+        previous = current
+    count = len(report['frames'])
+    return {
+        'changes': changes,
+        'interval_counts': histogram,
+        'worst': max(histogram, default=None),
+        'leading_unchanged': changes[0] - 1 if changes else count,
+        'trailing_unchanged': count - changes[-1] if changes else 0,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
+    parser.add_argument('--intervals', action='store_true',
+                        help='print visible change intervals as JSON on stdout')
     args = parser.parse_args()
     try:
         baseline = json.loads(args.baseline.read_text())
-        difference = compare(baseline, json.loads(args.candidate.read_text()))
+        candidate = json.loads(args.candidate.read_text())
+        difference = compare(baseline, candidate)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         parser.error(f'incomparable reports: {exc}')
+    if args.intervals:
+        left = visible_intervals(baseline)
+        right = visible_intervals(candidate)
+        delta = None
+        if left['worst'] is not None and right['worst'] is not None:
+            delta = right['worst'] - left['worst']
+        print(json.dumps({'baseline': left, 'candidate': right, 'worst_delta': delta}))
     if difference:
         parser.exit(1, difference + '\n')
-    print(f"Visible frames and VRAM match at retraces 0–{len(baseline['frames'])}")
+    if not args.intervals:
+        print(f"Visible frames and VRAM match at retraces 0–{len(baseline['frames'])}")
 
 
 if __name__ == '__main__':
