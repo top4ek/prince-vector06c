@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 import re
 
-from tools.replay import SCHEMA_VERSION, VRAM_PLANES
+from tools.replay import (PLANE_SIZE, SCHEMA_VERSION, VRAM_BASE, VRAM_PLANES,
+                          VRAM_SIZE, _vram_snapshot)
 
 
 PLANES = tuple(weight for weight, _ in VRAM_PLANES)
@@ -206,10 +207,60 @@ def response_latency(baseline, candidate, index, left, right):
             'candidate': right - start, 'delta': right - left}
 
 
+def _verified_dump(report, directory, retrace):
+    if not 0 <= retrace <= len(report['frames']):
+        raise ValueError(f'retrace {retrace} outside capture')
+    entry = report['initial'] if retrace == 0 else report['frames'][retrace - 1]
+    path = Path(directory) / f'vram-{retrace:04d}.bin'
+    raw = path.read_bytes()
+    if len(raw) != VRAM_SIZE:
+        raise ValueError(f'{path}: expected {VRAM_SIZE} bytes')
+    snapshot = _vram_snapshot(raw, 0, 0)
+    for field in ('sha256', 'planes'):
+        if snapshot[field] != entry['vram'][field]:
+            raise ValueError(f'{path}: {field} mismatch')
+    return raw
+
+
+def _pixel_bounds(mask):
+    count = 0
+    left = top = 256
+    right = bottom = -1
+    for offset, bits in enumerate(mask):
+        if not bits:
+            continue
+        x = (offset >> 8) * 8
+        y = 255 - (offset & 255)
+        count += bits.bit_count()
+        left = min(left, x + 8 - bits.bit_length())
+        right = max(right, x + 8 - (bits & -bits).bit_length())
+        top = min(top, y)
+        bottom = max(bottom, y)
+    return {'count': count, 'bounds': [left, top, right, bottom] if count else None}
+
+
+def _pixels(baseline, candidate, retrace, base_dir, candidate_dir):
+    a = _verified_dump(baseline, base_dir, retrace)
+    b = _verified_dump(candidate, candidate_dir, retrace)
+    union = bytearray(PLANE_SIZE)
+    mask = bytearray(PLANE_SIZE)
+    planes = {}
+    for weight, address in VRAM_PLANES:
+        start = address - VRAM_BASE
+        for i in range(PLANE_SIZE):
+            mask[i] = a[start + i] ^ b[start + i]
+            union[i] |= mask[i]
+        planes[weight] = _pixel_bounds(mask)
+    return {'retrace': retrace, 'planes': planes, 'union': _pixel_bounds(union)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
+    parser.add_argument('--pixels', nargs=3, metavar=('RETRACE', 'BASE_DIR', 'CAND_DIR'),
+                        help='compare raw replay artifacts (0 = initial); report counts and '
+                             'inclusive [left, top, right, bottom] in unscrolled 256x256 VRAM')
     parser.add_argument('--identity', action='store_true',
                         help='include disk hashes and shared replay identity in JSON')
     parser.add_argument('--windows', action='store_true',
@@ -229,6 +280,9 @@ def main():
         if args.windows:
             result['windows'] = {}
         difference = compare(baseline, candidate, windows=result.get('windows'))
+        if args.pixels:
+            index, base_dir, candidate_dir = args.pixels
+            result['pixels'] = _pixels(baseline, candidate, int(index), base_dir, candidate_dir)
         if args.identity:
             provenance = baseline['provenance']
             emulator = provenance['emulator']

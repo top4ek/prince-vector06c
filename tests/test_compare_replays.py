@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from tools.compare_replays import compare, response_latency, reviewed_deadlines, visible_intervals
+from tools.replay import _vram_snapshot
 
 
 def report(disk):
@@ -31,6 +32,52 @@ class CompareReplays(unittest.TestCase):
     def setUp(self):
         self.a = report('baseline.fdd')
         self.b = report('candidate.fdd')
+
+    def test_pixel_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = [root / name for name in ('base.json', 'candidate.json')]
+            raw = bytearray(32768)
+            for path, capture in zip(paths, (self.a, self.b)):
+                path.with_suffix('').mkdir()
+                capture['initial']['vram'] = _vram_snapshot(raw, 0, 0)
+                (path.with_suffix('') / 'vram-0000.bin').write_bytes(raw)
+                path.write_text(json.dumps(capture))
+
+            def run(index, status):
+                result = subprocess.run(
+                    [sys.executable, '-m', 'tools.compare_replays', *paths, '--pixels',
+                     str(index), *(p.with_suffix('') for p in paths)],
+                    capture_output=True, text=True)
+                self.assertEqual(result.returncode, status, result.stderr)
+                if status != 2:
+                    return json.loads(result.stdout)['pixels']
+                self.assertIn('incomparable reports', result.stderr)
+
+            self.assertEqual(run(0, 0)['union'], {'count': 0, 'bounds': None})
+            run(-1, 2)
+            run(3, 2)
+            run(2, 2)  # missing files
+            dump = root / 'candidate/vram-0002.bin'
+            (root / 'base/vram-0002.bin').write_bytes(raw)
+            self.a['frames'][1]['vram'] = _vram_snapshot(raw, 0, 0)
+            paths[0].write_text(json.dumps(self.a))
+            dump.write_bytes(b'bad')
+            run(2, 2)
+            dump.write_bytes(raw)
+            raw[255] = 0x81
+            raw[8192 + 255] = 1
+            raw[8192 + 511] = 128
+            raw[3 * 8192 + 31 * 256] = 1
+            self.b['frames'][1]['vram'] = _vram_snapshot(raw, 0, 0)
+            paths[1].write_text(json.dumps(self.b))
+            run(2, 2)  # stale dump
+            dump.write_bytes(raw)
+            pixels = run(2, 1)
+            self.assertEqual(pixels['union'], {'count': 4, 'bounds': [0, 0, 255, 255]})
+            self.assertEqual(pixels['planes']['4'], {'count': 2, 'bounds': [7, 0, 8, 0]})
+            self.assertEqual(pixels['planes']['1']['bounds'], [255, 255, 255, 255])
+            self.assertIsNone(pixels['planes']['2']['bounds'])
 
     def identity(self, status):
         with tempfile.TemporaryDirectory() as directory:
