@@ -59,7 +59,8 @@ def samples(report):
                tuple(digest(vram['planes'][weight]) for weight in PLANES))
 
 
-def compare(baseline, candidate):
+def compare(baseline, candidate, *, windows=None):
+    """Return the first difference; optionally collect all runs by channel."""
     left, right = conditions(baseline), conditions(candidate)
     for field in left:
         if left[field] != right[field]:
@@ -68,7 +69,7 @@ def compare(baseline, candidate):
     # Validate the tail even if a difference was found early.
     pairs = zip(samples(baseline), samples(candidate), strict=True)
     for index, (a, b) in enumerate(pairs):
-        if a == b or first is not None:
+        if a == b or (first is not None and windows is None):
             continue
         changes = []
         if a[0] != b[0]:
@@ -78,7 +79,22 @@ def compare(baseline, candidate):
         for weight, x, y in zip(PLANES, a[2], b[2]):
             if x != y:
                 changes.append(f'plane {weight}')
-        first = f"retrace {index}: {', '.join(changes)}"
+        if first is None:
+            first = f"retrace {index}: {', '.join(changes)}"
+        if windows is not None:
+            for channel in changes:
+                runs = windows.get(channel)
+                if runs is None:
+                    runs = windows[channel] = []
+                if runs and runs[-1]['end'] == index - 1:
+                    runs[-1]['end'] = index
+                else:
+                    runs.append({'start': index, 'end': index})
+    if windows is not None:
+        last = len(baseline['frames'])
+        for runs in windows.values():
+            for run in runs:
+                run['recovered_at'] = run['end'] + 1 if run['end'] < last else None
     return first
 
 
@@ -131,6 +147,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
+    parser.add_argument('--windows', action='store_true',
+                        help='print mismatch ranges and recovery retraces by channel as JSON')
     parser.add_argument('--intervals', action='store_true',
                         help='print visible change intervals as JSON on stdout')
     parser.add_argument('--response', nargs=3, type=int, action='append',
@@ -141,7 +159,9 @@ def main():
     try:
         baseline = json.loads(args.baseline.read_text())
         candidate = json.loads(args.candidate.read_text())
-        difference = compare(baseline, candidate)
+        if args.windows:
+            result['windows'] = {}
+        difference = compare(baseline, candidate, windows=result.get('windows'))
         if args.response:
             result['responses'] = [response_latency(baseline, candidate, *selection)
                                    for selection in args.response]
