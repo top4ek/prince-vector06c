@@ -194,6 +194,18 @@ world_prince_pose:
     ret
 world_prince_action:
     mov b,a
+    cpi world_crouch
+    jnz world_check_recovery
+    ; Sequence 26 reuses stoop art: 107,108,109,109,109.
+    lda world_kid_frame
+    cpi world_dive_first
+    jc world_prince_pose_facing
+    sui world_dive_first
+    cpi 2
+    jc world_prince_pose_facing
+    mvi a,2
+    jmp world_prince_pose_facing
+world_check_recovery:
     cpi world_recover
     jnz world_prince_pose_index
     lda world_kid_frame
@@ -719,13 +731,16 @@ world_tick_crouch:
     lda world_kid_frame
     cpi 2
     jz world_crouch_hold
-    cpi 7
-    jz world_crouch_end_crawl
+    cpi world_dive_first - 1
+    jz world_crouch_end_step
+    cpi world_dive_last
+    jz world_crouch_end_step
     inr a
+world_low_reach:
     sta world_kid_frame
     lxi h,world_crouch_offsets
     jmp world_script_reach
-world_crouch_end_crawl:
+world_crouch_end_step:
     mvi a,2
     sta world_kid_frame
 world_crouch_hold:
@@ -759,13 +774,13 @@ world_crouch_edge_right:
     ani 4
     jz world_crouch_stay
 world_crouch_crawl:
+    mvi a,3
+world_low_step:
+    mov b,a
     lda placement_dx
     sta world_pose_base
-    mvi a,3
-    sta world_kid_frame
-    lxi h,world_crouch_offsets + 3
-    xra a
-    jmp world_script_reach
+    mov a,b
+    jmp world_low_reach
 world_crouch_stay:
     ret
 world_begin_reach:

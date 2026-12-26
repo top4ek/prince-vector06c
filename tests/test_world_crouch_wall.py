@@ -597,6 +597,52 @@ def run(proc, port):
             else:
                 raise AssertionError('wall arrested vertical motion')
 
+        # CTRL.S arunning: forward + fresh Down selects 26, not crawl.
+        def actor_strip():
+            # GET_FRAME includes a 16px border and doubles X. Exclude the
+            # independently moving guard on the right of room 3.
+            frame = cmd(-3)
+            stride = frame['width'] * 4
+            pixels = frame['pixels']
+            return b''.join(pixels[y * stride + 80 * 4:y * stride + 312 * 4]
+                            for y in range(116, 170))
+
+        for lane, facing, x, sign in ((RIGHT, RIGHT_DIR, 60, 1), (LEFT, LEFT_DIR, 125, -1)):
+            restart_at(cmd, frames, listing, symbol('walk_room_3'), 1, x, facing)
+            key(lane)
+            frames(14)
+            assert state()[1:3] == (2, 0), state()
+            origin = x_position()
+            previous = actor_strip()
+            changes, offsets = [], {}
+            key(DOWN)
+            for tick in range(1, 46):
+                frames(1)
+                current = actor_strip()
+                if current != previous:
+                    changes.append(tick)
+                    previous = current
+                pos, motion, action, phase, row, life = state()
+                if action == 10 and phase != 2:
+                    assert (motion, row, life) == (0, 1, 3)
+                    offsets.setdefault(phase, sign * (pos - origin))
+            print('running dive', facing, offsets, changes)
+            assert list(offsets.items()) == list(enumerate((2, 9, 12, 15, 19), 8)), offsets
+            # The last run pose can still be in flight when Down arrives.
+            assert len(changes) in (5, 6) and changes[-5] <= 12, changes
+            assert max(b - a for a, b in zip(changes, changes[1:])) <= 6, changes
+            assert state()[:4] == (origin + sign * 19, 0, 10, 2), state()
+            frames(15)
+            assert actor_strip() == previous, 'held forward repeated the low step'
+            key(lane, False)
+            key(DOWN, False)
+            wait_idle()
+            assert x_position() == origin + sign * 19, state()
+            key(lane)
+            frames(14)
+            assert state()[1:3] == (2, 0), state()
+            key(lane, False)
+
         cmd(4)
 
 

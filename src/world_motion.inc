@@ -835,6 +835,16 @@ world_advance_run:
     call world_begin_reverse
     jmp world_action_entered
 world_run_continue:
+    ; CTRL.S arunning: only forward + a fresh Down, after jump dispatch.
+    lda world_edge
+    ani 8
+    jz world_run_stride
+    mvi a,world_crouch
+    sta world_kid_combat
+    mvi a,world_dive_first
+    call world_low_step
+    jmp world_idle_floor_ok
+world_run_stride:
     call world_apply_run_pose
     jnc world_wall_ground
     lda world_state
