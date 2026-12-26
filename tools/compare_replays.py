@@ -146,7 +146,7 @@ def reviewed_deadlines(baseline, candidate, schedule):
     names = ('baseline', 'candidate')
     result = {name: {'late': [], 'missing': [], 'worst_lateness': None}
               for name in names}
-    result.update(excluded=[], new_misses=[], recovered=[])
+    result.update(excluded=[], new_misses=[], recovered=[], lost_poses=[], restored_poses=[])
     previous_due = 0
     previous = dict.fromkeys(names, 0)
     for row in schedule:
@@ -179,6 +179,10 @@ def reviewed_deadlines(baseline, candidate, schedule):
             missed.append(delay > 0)
         if missed[0] != missed[1]:
             result['new_misses' if missed[1] else 'recovered'].append(due)
+        if row[1] is not None and row[2] is None:
+            result['lost_poses'].append(due)
+        elif row[1] is None and row[2] is not None:
+            result['restored_poses'].append(due)
     for name in names:
         stats = result[name]
         stats['misses'] = len(stats['late']) + len(stats['missing'])

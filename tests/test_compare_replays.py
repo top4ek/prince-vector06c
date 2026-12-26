@@ -77,16 +77,30 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(result['excluded'], [[2, 'hold'], [5, 'transition']])
         self.assertEqual(result['new_misses'], [1, 6])
         self.assertEqual(result['recovered'], [4])
+        self.assertEqual(result['lost_poses'], [6])
+        self.assertEqual(result['restored_poses'], [4])
         self.assertEqual(result['baseline']['worst_lateness'], 0)
         self.assertEqual(result['candidate'], {
             'late': [{'due': 1, 'arrival': 3, 'delay': 2}],
             'missing': [6], 'worst_lateness': 2, 'misses': 2,
         })
 
+    def test_late_pose_can_disappear_or_return_without_changing_misses(self):
+        for capture in (self.a, self.b):
+            capture['frames'][1]['frame_sha256'] = 'f' * 64
+        for left, right, lost, restored in ((2, None, [1], []), (None, 2, [], [1])):
+            result = reviewed_deadlines(self.a, self.b, [[1, left, right]])
+            self.assertEqual(result['new_misses'], [])
+            self.assertEqual(result['recovered'], [])
+            self.assertEqual(result['lost_poses'], lost)
+            self.assertEqual(result['restored_poses'], restored)
+
     def test_missing_is_not_zero_delay(self):
         result = reviewed_deadlines(self.a, self.b, [[1, None, None]])
         self.assertIsNone(result['baseline']['worst_lateness'])
         self.assertEqual(result['new_misses'], [])
+        self.assertEqual(result['lost_poses'], [])
+        self.assertEqual(result['restored_poses'], [])
         self.assertEqual(result['baseline']['misses'], 1)
 
     def test_invalid_deadlines(self):
