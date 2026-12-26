@@ -268,6 +268,11 @@ only (zero for early/on-time, `null` if none observed). Missing and late
 both count towards `misses`. Exclusions are listed separately. Parity exit
 codes still apply; the schedule is evidence, not an automatic release gate.
 
+`lost_poses` lists deadlines where only the baseline showed the pose;
+`restored_poses` lists those where only the candidate did (18 and 13,
+respectively, above). A late pose still counts as visible: `[4,6,null]`
+reports a loss at 4 but no new miss, since both builds missed the deadline.
+
 ## Scope and limitations
 
 This tool provides replay/capture diagnostics for M0-RES02 and PERF-07(a). It
