@@ -57,6 +57,14 @@ plane weights; inspect the corresponding artifacts in both directories.
 Exit 2 means the captures are incomplete or not comparable. Disk and listing
 identity may differ. This checks output parity, not timing or game state.
 
+Add `--identity` to include a path-free `identity` object in JSON output,
+alone or alongside metrics such as `--intervals`. It labels the baseline
+and candidate disk SHA-256s separately (equal for a same-image control),
+with the shared scenario and boot ROM SHA-256s, emulator and protocol
+versions and retrace count excluding snapshot 0. Hashes come from the
+reports, not a fresh disk read. A mismatch still emits JSON and exits 1;
+missing or malformed disk hashes with this option give exit 2.
+
 `tests/test_world_start.py` uses this same module and scenario; it is the
 cold-boot RIGHT-run regression. Unit tests for scenario validation, listing
 symbols, staging enforcement, input timing, failure cleanup and artifacts run
