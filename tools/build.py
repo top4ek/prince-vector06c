@@ -607,6 +607,8 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
                       f'careful_probe = {walk_scale(13) + 1}', *step_tables))
         stoop = world_script(seq, 'stoop\n', 'standup\n')
         crawl = world_script(seq, 'crawl\n', 'turndraw\n')
+        dive = world_script(seq, 'rdiveroll\n', 'sdiveroll\n')
+        assert [frame for frame, _, _ in dive] == [107, 108, 109, 109, 109]
         standup = world_script(seq, 'standup\n', 'pickupsword\n')
         bump = world_script(seq, 'bump\n', 'bumpfall\n')
         hardbump = world_script(seq, 'hardbump\n', 'testfoot\n')
@@ -617,9 +619,10 @@ def generate(phase_cache=False, paired_columns=False, combat_entry=False, compac
             f'world_bump_back = {walk_scale(-bump[0][1])}',
             f'world_hardland_forward = {walk_scale(3)}',
             'world_pose_hard = 4',
+            f'world_dive_first = {len(stoop) + len(crawl)}',
+            f'world_dive_last = {len(stoop) + len(crawl) + len(dive) - 1}',
             'world_crouch_offsets:',
-            signed_db([walk_scale(x) for _, x, _ in stoop]
-                      + [walk_scale(x) for _, x, _ in crawl]),
+            signed_db([walk_scale(x) for _, x, _ in stoop + crawl + dive]),
             'world_standup_offsets:',
             signed_db([walk_scale(x) for _, x, _ in standup]),
             'world_hardbump_offsets:',
