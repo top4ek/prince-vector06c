@@ -239,6 +239,26 @@ def _pixel_bounds(mask):
     return {'count': count, 'bounds': [left, top, right, bottom] if count else None}
 
 
+def _index_changes(a, b, union):
+    """Count directed physical index changes, not palette RGB changes."""
+    planes = [(int(weight), address - VRAM_BASE) for weight, address in VRAM_PLANES]
+    counts = {}
+    for offset, bits in enumerate(union):
+        while bits:
+            bit = bits & -bits
+            bits ^= bit
+            before = after = 0
+            for weight, start in planes:
+                if a[start + offset] & bit:
+                    before |= weight
+                if b[start + offset] & bit:
+                    after |= weight
+            pair = before, after
+            counts[pair] = counts.get(pair, 0) + 1
+    return [{'baseline': old, 'candidate': new, 'count': count}
+            for (old, new), count in sorted(counts.items())]
+
+
 def _pixels(baseline, candidate, retrace, base_dir, candidate_dir):
     a = _verified_dump(baseline, base_dir, retrace)
     b = _verified_dump(candidate, candidate_dir, retrace)
@@ -251,7 +271,8 @@ def _pixels(baseline, candidate, retrace, base_dir, candidate_dir):
             mask[i] = a[start + i] ^ b[start + i]
             union[i] |= mask[i]
         planes[weight] = _pixel_bounds(mask)
-    return {'retrace': retrace, 'planes': planes, 'union': _pixel_bounds(union)}
+    return {'retrace': retrace, 'planes': planes, 'union': _pixel_bounds(union),
+            'index_changes': _index_changes(a, b, union)}
 
 
 def main():
@@ -259,8 +280,9 @@ def main():
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
     parser.add_argument('--pixels', nargs=3, metavar=('RETRACE', 'BASE_DIR', 'CAND_DIR'),
-                        help='compare raw replay artifacts (0 = initial); report counts and '
-                             'inclusive [left, top, right, bottom] in unscrolled 256x256 VRAM')
+                        help='compare raw replay artifacts (0 = initial); report physical '
+                             'index changes (baseline to candidate), counts and inclusive '
+                             '[left, top, right, bottom] in unscrolled 256x256 VRAM')
     parser.add_argument('--identity', action='store_true',
                         help='include disk hashes and shared replay identity in JSON')
     parser.add_argument('--windows', action='store_true',
