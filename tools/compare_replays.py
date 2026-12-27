@@ -214,6 +214,13 @@ def _response_summary(responses):
         indices = dict.fromkeys(row['index'] for row in responses if row[side] == worst)
         summary[side] = {'worst': worst, 'indices': list(indices)}
     summary['worst_delta'] = summary['candidate']['worst'] - summary['baseline']['worst']
+    slower = {}
+    for row in responses:
+        if row['delta'] > 0:
+            index = row['index']
+            slower[index] = max(slower.get(index, 0), row['delta'])
+    summary['regressed_indices'] = list(slower)
+    summary['largest_increase'] = max(slower.values(), default=0)
     return summary
 
 

@@ -198,7 +198,17 @@ class CompareReplays(unittest.TestCase):
             'baseline': {'worst': 3, 'indices': [2, 1]},
             'candidate': {'worst': 2, 'indices': [0]},
             'worst_delta': -1,
+            'regressed_indices': [0], 'largest_increase': 1,
         })
+        mixed = json.loads(self.identity(1, '--response', '1', '1', '3',
+                                         '--response', '0', '1', '2',
+                                         '--response', '1', '1', '3'))
+        self.assertEqual(mixed['response_summary']['regressed_indices'], [1, 0])
+        self.assertEqual(mixed['response_summary']['largest_increase'], 2)
+        faster = json.loads(self.identity(1, '--response', '1', '3', '1',
+                                          '--response', '0', '2', '2'))
+        self.assertEqual(faster['response_summary']['regressed_indices'], [])
+        self.assertEqual(faster['response_summary']['largest_increase'], 0)
         self.assertEqual(self.identity(2, *options, '--response', '0', '1', '4'), '')
 
     def test_reviewed_response_skips_unrelated_change(self):
