@@ -230,28 +230,47 @@ def response_latency(baseline, candidate, index, left, right):
     if edge.get('cleanup') or not 0 <= start < len(baseline['frames']):
         raise ValueError('expected a measured input edge')
     for name, report, end in (('baseline', baseline, left), ('candidate', candidate, right)):
+        if end is None:
+            continue
         frames = report['frames']
         if not start < end <= len(frames):
             raise ValueError(f'{name}: select a captured retrace after the input')
         _require_change(report, name, end)
-    return {'index': index, 'edge': edge, 'baseline': left - start,
-            'candidate': right - start, 'delta': right - left}
+    return {'index': index, 'edge': edge,
+            'baseline': None if left is None else left - start,
+            'candidate': None if right is None else right - start,
+            'delta': None if left is None or right is None else right - left}
 
 
 def _response_summary(responses):
     summary = {}
+    if any(row['delta'] is None for row in responses):
+        groups = {'lost_indices': {}, 'restored_indices': {}, 'missing_both_indices': {}}
+        paired = []
+        for row in responses:
+            if row['delta'] is not None:
+                paired.append(row)
+            elif row['baseline'] is not None:
+                groups['lost_indices'][row['index']] = None
+            elif row['candidate'] is not None:
+                groups['restored_indices'][row['index']] = None
+            else:
+                groups['missing_both_indices'][row['index']] = None
+        summary.update({key: list(indices) for key, indices in groups.items()})
+        responses = paired
     for side in ('baseline', 'candidate'):
-        worst = max(row[side] for row in responses)
+        worst = max((row[side] for row in responses), default=None)
         indices = dict.fromkeys(row['index'] for row in responses if row[side] == worst)
         summary[side] = {'worst': worst, 'indices': list(indices)}
-    summary['worst_delta'] = summary['candidate']['worst'] - summary['baseline']['worst']
+    summary['worst_delta'] = (summary['candidate']['worst'] - summary['baseline']['worst']
+                              if responses else None)
     slower = {}
     for row in responses:
         if row['delta'] > 0:
             index = row['index']
             slower[index] = max(slower.get(index, 0), row['delta'])
     summary['regressed_indices'] = list(slower)
-    summary['largest_increase'] = max(slower.values(), default=0)
+    summary['largest_increase'] = max(slower.values(), default=0 if responses else None)
     return summary
 
 
@@ -339,9 +358,10 @@ def main():
                         help='print visible change intervals as JSON on stdout')
     parser.add_argument('--deadlines', type=Path,
                         help='compare reviewed pose arrivals from a JSON schedule')
-    parser.add_argument('--response', nargs=3, type=int, action='append',
+    parser.add_argument('--response', nargs=3, action='append',
                         metavar=('INPUT_INDEX', 'BASE_FRAME', 'CAND_FRAME'),
-                        help='compare reviewed action retraces for a zero-based input index')
+                        help='compare reviewed action retraces for a zero-based input index; '
+                             'use missing for absent actions (only pairs count toward latency)')
     result = {}
     args = parser.parse_args()
     try:
@@ -369,8 +389,11 @@ def main():
             result['deadlines'] = reviewed_deadlines(
                 baseline, candidate, json.loads(args.deadlines.read_text()))
         if args.response:
-            result['responses'] = [response_latency(baseline, candidate, *selection)
-                                   for selection in args.response]
+            result['responses'] = [
+                response_latency(baseline, candidate, int(index),
+                                 None if left == 'missing' else int(left),
+                                 None if right == 'missing' else int(right))
+                for index, left, right in args.response]
             result['response_summary'] = _response_summary(result['responses'])
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         parser.error(f'incomparable reports: {exc}')

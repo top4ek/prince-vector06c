@@ -271,6 +271,29 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(faster['response_summary']['largest_increase'], 0)
         self.assertEqual(self.identity(2, *options, '--response', '0', '1', '4'), '')
 
+    def test_missing_actions_do_not_distort_paired_latency(self):
+        for capture, digest in ((self.a, '1'), (self.b, '2')):
+            capture['provenance']['disk']['sha256'] = digest * 64
+            capture['inputs'] = [{'retrace': 0, 'scancode': key, 'action': 'down'}
+                                 for key in (42, 79, 80, 81)]
+            capture['frames'][0]['frame_sha256'] = digest * 64
+        options = ('--response', '0', '2', 'missing', '--response', '1', 'missing', '2',
+                   '--response', '2', 'missing', 'missing')
+        result = json.loads(self.identity(1, *options))
+        summary = result['response_summary']
+        self.assertEqual(summary['lost_indices'], [0])
+        self.assertEqual(summary['restored_indices'], [1])
+        self.assertEqual(summary['missing_both_indices'], [2])
+        self.assertIsNone(summary['worst_delta'])
+        self.assertIsNone(summary['largest_increase'])
+        self.assertEqual(summary['candidate'], {'worst': None, 'indices': []})
+        self.assertEqual(result['responses'][0]['baseline'], 2)
+        self.assertIsNone(result['responses'][0]['delta'])
+        mixed = json.loads(self.identity(1, *options, '--response', '3', '1', '2'))
+        self.assertEqual(mixed['response_summary']['baseline'], {'worst': 1, 'indices': [3]})
+        self.assertEqual(mixed['response_summary']['regressed_indices'], [3])
+        self.assertEqual(self.identity(2, '--response', '0', 'missing', '3'), '')
+
     def test_reviewed_response_skips_unrelated_change(self):
         for capture in (self.a, self.b):
             capture['inputs'] = [{'retrace': 0, 'scancode': key, 'action': 'down'}
