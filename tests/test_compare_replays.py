@@ -54,7 +54,9 @@ class CompareReplays(unittest.TestCase):
                     return json.loads(result.stdout)['pixels']
                 self.assertIn('incomparable reports', result.stderr)
 
-            self.assertEqual(run(0, 0)['union'], {'count': 0, 'bounds': None})
+            initial = run(0, 0)
+            self.assertEqual(initial['union'], {'count': 0, 'bounds': None})
+            self.assertEqual(initial['index_changes'], [])
             run(-1, 2)
             run(3, 2)
             run(2, 2)  # missing files
@@ -78,6 +80,26 @@ class CompareReplays(unittest.TestCase):
             self.assertEqual(pixels['planes']['4'], {'count': 2, 'bounds': [7, 0, 8, 0]})
             self.assertEqual(pixels['planes']['1']['bounds'], [255, 255, 255, 255])
             self.assertIsNone(pixels['planes']['2']['bounds'])
+            self.assertEqual(pixels['index_changes'], [
+                {'baseline': 0, 'candidate': index, 'count': 1}
+                for index in (1, 4, 8, 12)])
+
+            # Keep the high bit at x=7 and change both low planes at x=7,8.
+            base = bytearray(32768)
+            base[255] = 1
+            base[2 * 8192 + 255] = 1
+            base[2 * 8192 + 511] = 128
+            base[3 * 8192] = 3
+            (root / 'base/vram-0002.bin').write_bytes(base)
+            self.a['frames'][1]['vram'] = _vram_snapshot(base, 0, 0)
+            paths[0].write_text(json.dumps(self.a))
+            changes = [(0, 1, 1), (0, 8, 1), (1, 0, 2), (2, 4, 1), (10, 12, 1)]
+            for expected in (changes, sorted((b, a, n) for a, b, n in changes)):
+                pixels = run(2, 1)
+                self.assertEqual(pixels['union']['count'], 6)
+                self.assertEqual(pixels['index_changes'], [
+                    {'baseline': a, 'candidate': b, 'count': n} for a, b, n in expected])
+                paths.reverse()
 
     def identity(self, status):
         with tempfile.TemporaryDirectory() as directory:
