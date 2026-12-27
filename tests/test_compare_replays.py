@@ -112,6 +112,29 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(run.returncode, status, run.stderr)
         return run.stdout
 
+    def test_integer_timeline_required_on_both_disks(self):
+        for capture in (self.a, self.b):
+            capture['provenance']['disk']['sha256'] = '1' * 64
+            capture['inputs'] = [{'retrace': 0, 'scancode': 79, 'action': 'down'}]
+            capture['frames'][0]['frame_sha256'] = 'f' * 64
+        review = ('--response', '0', '1', '1')
+        for capture in (self.a, self.b):
+            for record, key, invalid in (
+                    (capture['scenario'], 'frames', 2.0),
+                    (capture['frames'][0], 'retrace', True),
+                    (capture['frames'][0], 'retrace', 1.0),
+                    (capture['inputs'][0], 'retrace', False),
+                    (capture['inputs'][0], 'retrace', 0.0)):
+                with self.subTest(disk=capture['provenance']['disk']['path'], value=invalid):
+                    original = record[key]
+                    record[key] = invalid
+                    self.assertEqual(self.identity(2, *review), '')
+                    record[key] = original
+        self.assertEqual(json.loads(self.identity(0, *review))['responses'][0]['baseline'], 1)
+        for capture in (self.a, self.b):
+            capture['inputs'][0]['retrace'] = 0.5
+        self.assertEqual(self.identity(2, *review), '')
+
     def test_identity_survives_parity_failure(self):
         self.a['provenance']['disk']['sha256'] = '1' * 64
         self.b['provenance']['disk']['sha256'] = '2' * 64
