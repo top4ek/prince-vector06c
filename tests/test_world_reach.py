@@ -82,15 +82,14 @@ def main():
         disk = shutil.copyfile(replay.DEFAULT_DISK, Path(temp) / 'prince.fdd')
         with boot(disk) as session:
             start(session, symbols, text, 1, 0, 0)
-            for facing in (4, 1):
-                for mode in ('kid', 'guard', 'unarmed'):
-                    low = 13 if mode == 'unarmed' else 20
-                    for gap in (low - 1, low, 48, 49):
-                        strike(session, symbols.address, text, facing, gap, mode)
-                        if mode == 'unarmed':
-                            strike(session, symbols.address, text, facing, gap, mode, room=21)
-                strike(session, symbols.address, text, facing, 40, 'retreat')
-                strike(session, symbols.address, text, facing, 28, 'kid', hp=1)
+            for room in (3, 21):
+                for facing in (4, 1):
+                    for mode in ('kid', 'guard', 'unarmed'):
+                        low = 13 if mode == 'unarmed' else 20
+                        for gap in (low - 1, low, 48, 49):
+                            strike(session, symbols.address, text, facing, gap, mode, room=room)
+                    strike(session, symbols.address, text, facing, 40, 'retreat', room=room)
+                    strike(session, symbols.address, text, facing, 28, 'kid', hp=1, room=room)
 
 
 if __name__ == '__main__':
