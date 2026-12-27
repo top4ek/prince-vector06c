@@ -146,6 +146,8 @@ class CompareReplays(unittest.TestCase):
         ])
         self.assertEqual(result['excluded'], [[2, 'hold'], [5, 'transition']])
         self.assertEqual(result['new_misses'], [1, 6])
+        self.assertEqual(result['regressed_deadlines'], [1])
+        self.assertEqual(result['largest_lateness_increase'], 2)
         self.assertEqual(result['recovered'], [4])
         self.assertEqual(result['lost_poses'], [6])
         self.assertEqual(result['restored_poses'], [4])
@@ -164,6 +166,27 @@ class CompareReplays(unittest.TestCase):
             self.assertEqual(result['recovered'], [])
             self.assertEqual(result['lost_poses'], lost)
             self.assertEqual(result['restored_poses'], restored)
+
+    def test_lateness_can_regress_even_when_the_worst_improves(self):
+        for capture in (self.a, self.b):
+            capture['frames'] = [{'frame_sha256': str(i)} for i in range(18)]
+        result = reviewed_deadlines(self.a, self.b, [
+            [1, 6, 2], [7, 8, 11], [14, 12, 15], [18, 16, 17],
+        ])
+        self.assertEqual(result['baseline']['worst_lateness'], 5)
+        self.assertEqual(result['candidate']['worst_lateness'], 4)
+        self.assertEqual(result['new_misses'], [14])
+        self.assertEqual(result['regressed_deadlines'], [7, 14])
+        self.assertEqual(result['largest_lateness_increase'], 3)
+
+    def test_no_increase_for_early_or_unpaired_arrivals(self):
+        for capture in (self.a, self.b):
+            capture['frames'] = [{'frame_sha256': str(i)} for i in range(8)]
+        result = reviewed_deadlines(self.a, self.b, [
+            [2, 1, 2], [3, None, 5], [4, 6, None], [7, 8, 8],
+        ])
+        self.assertEqual(result['regressed_deadlines'], [])
+        self.assertEqual(result['largest_lateness_increase'], 0)
 
     def test_missing_is_not_zero_delay(self):
         result = reviewed_deadlines(self.a, self.b, [[1, None, None]])

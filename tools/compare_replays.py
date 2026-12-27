@@ -148,6 +148,7 @@ def reviewed_deadlines(baseline, candidate, schedule):
     result = {name: {'late': [], 'missing': [], 'worst_lateness': None}
               for name in names}
     result.update(excluded=[], new_misses=[], recovered=[], lost_poses=[], restored_poses=[])
+    result.update(regressed_deadlines=[], largest_lateness_increase=0)
     previous_due = 0
     previous = dict.fromkeys(names, 0)
     for row in schedule:
@@ -163,6 +164,7 @@ def reviewed_deadlines(baseline, candidate, schedule):
             result['excluded'].append(row)
             continue
         missed = []
+        baseline_delay = None
         for name, report, arrival in zip(names, (baseline, candidate), row[1:]):
             stats = result[name]
             if arrival is None:
@@ -174,6 +176,12 @@ def reviewed_deadlines(baseline, candidate, schedule):
             _require_change(report, name, arrival)
             previous[name] = arrival
             delay = max(0, arrival - due)
+            if name == 'baseline':
+                baseline_delay = delay
+            elif baseline_delay is not None and delay > baseline_delay:
+                result['regressed_deadlines'].append(due)
+                result['largest_lateness_increase'] = max(
+                    result['largest_lateness_increase'], delay - baseline_delay)
             stats['worst_lateness'] = max(stats['worst_lateness'] or 0, delay)
             if delay:
                 stats['late'].append({'due': due, 'arrival': arrival, 'delay': delay})
