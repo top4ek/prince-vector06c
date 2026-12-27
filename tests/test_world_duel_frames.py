@@ -1,4 +1,4 @@
-"""CBT16: compare reviewed full-display sequences, not separate actor buffers."""
+"""CBT16/17: compare reviewed full-display sequences, not separate actor buffers."""
 import hashlib
 import shutil
 import tempfile
@@ -16,6 +16,10 @@ FRAMES = {
         'd10efa6c5259260bca27f38ccd2afc62328995d52ff183c347ad5416f195735e',
         'cb5c4ab6d66f54eef5ad946496231ee2cbff8d141b17317ccc143d0d3b440f6f',
     ),
+    'hurt21': (
+        '53deb0014e121271eb9c1f7fa41409bcd1f260eb93a3a2786651433e2d4017b2',
+        'b8d61bf62070705c1a7b024aa7ed317aa57ea80048ef07af826ff097e3508f5f',
+    ),
     'death': (
         '3d2a3916f8a0fc8bdbd6477e0dd455e1b887d7a8ab9077334b7ebb382d94a39b',
         '6060062b4ed1b75ea8876ff981bc1833fa784cba33ef8281c3554082052b415c',
@@ -31,11 +35,17 @@ FRAMES = {
 }
 
 
-def duel(session, symbols, text, scene, mirror):
+def duel(session, symbols, text, scene, mirror, *, first):
     addr = symbols.address
     direction = 1 if mirror else 4
-    restart_at(session.request, session.run_frames, text, addr('walk_room_3'), 1, 100, direction)
-    session.run_frames(30)
+    room, row = (21, 0) if scene == 'hurt21' else (3, 1)
+    wound = scene in ('hurt', 'hurt21')
+    target = addr(f'walk_room_{room}')
+    restart_at(session.request, session.run_frames, text, target, row, 100, direction)
+    # A fresh boot and a restart after a duel reach different raster phases.
+    # Allow the initial room draw to finish before staging either actor.
+    session.run_frames(32 if first else 30)
+    assert int.from_bytes(session.read(addr('walk_room'), 2), 'little') == target
     slot = int.from_bytes(session.read(addr('world_guard_slot'), 2), 'little')
     # Keep both attacks one phase apart. At close range the blades overlap;
     # at striking distance the guard recoils or falls.
@@ -43,7 +53,7 @@ def duel(session, symbols, text, scene, mirror):
     x, guard = (right, left) if mirror else (left, right)
     session.request(42, addr=slot, data=[guard, 1 if scene == 'death' else 3])
     for key, value in dict(placement_dx=(x - 159) % 256, walk_direction=direction,
-                           world_guard_dir=5-direction, world_guard_row=1, world_life=3,
+                           world_guard_dir=5-direction, world_guard_row=row, world_life=3,
                            world_guard_action=3, world_guard_frame=0, world_sword=1,
                            world_kid_combat=3, world_kid_frame=1).items():
         session.request(42, addr=addr(key), data=[value])
@@ -67,7 +77,9 @@ def duel(session, symbols, text, scene, mirror):
             digest.update(pixels)
             previous = pixels
     latency = None
-    if scene == 'hurt':
+    if wound:
+        assert 5 in actions and session.read(slot + 1, 1)[0] == 2, actions
+        assert session.read(addr('world_life'), 1)[0] == 3
         session.request(47, scancode=160, action=1)
         try:
             for latency in range(1, 16):
@@ -78,13 +90,17 @@ def duel(session, symbols, text, scene, mirror):
                 raise AssertionError('No visible response to Shift after recovery')
         finally:
             session.request(47, scancode=160, action=0)
+        assert session.read(addr('world_kid_combat'), 1)[0] == 3, 'Shift did not start a strike'
     worst = max(b-a for a, b in zip(changes, changes[1:]))
     print(scene, mirror, changes, 'worst', worst, 'Shift', latency)
     assert events == {'combat'}, events
-    assert {'hurt': 5, 'death': 6}.get(scene, 3) in actions, actions
-    assert session.read(slot + 1, 1)[0] == {'hurt': 2, 'death': 0}.get(scene, 3)
+    if not wound:
+        assert (6 if scene == 'death' else 3) in actions, actions
+        assert session.read(slot + 1, 1)[0] == (0 if scene == 'death' else 3)
     assert digest.hexdigest() == FRAMES[scene][mirror], (scene, mirror, digest.hexdigest())
-    assert worst <= 7 and (latency is None or latency <= 8), (scene, mirror, worst, latency)
+    assert worst <= (6 if scene == 'hurt21' else 7), (scene, mirror, worst)
+    if wound:
+        assert latency <= 8, (scene, mirror, latency)
 
 
 def main():
@@ -107,8 +123,8 @@ elseif pc == {symbols.address('world_combat_tick')} then DrawText(2, 'combat ' .
                     start(session, symbols, text, 1, 0, 0)
                     session.request(51, data=True)
                     session.request(84, name='reads', path=str(script), active=True)
-                    for mirror in mirrors:
-                        duel(session, symbols, text, scene, mirror)
+                    for index, mirror in enumerate(mirrors):
+                        duel(session, symbols, text, scene, mirror, first=index == 0)
 
 
 if __name__ == '__main__':
