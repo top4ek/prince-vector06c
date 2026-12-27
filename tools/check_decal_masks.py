@@ -117,10 +117,54 @@ def _check_exit(room, tile, base, inverse, counts):
                   first_column=left // 8)
 
 
+def _check_gates(level):
+    counts = Counter()
+    for room in level.rooms.values():
+        views = [(g.block, 1 + 3 * (g.col + 1)) for g in room.gates]
+        if room.left:
+            views.extend((g.row * 10, 1) for g in level.rooms[room.left].gates if g.col == 9)
+        if not views:
+            continue
+        patches = level.room_patches(room.number)
+        for block, column in views:
+            key = room.number, block
+            kind, col, bottom, width, height, phases = world.decode_patch(patches[key])
+            view = {1: 'left seam', 31: 'right seam'}.get(column, 'interior')
+            span = 21 if view == 'interior' else 8
+            top = world.ROOM_TOP + block // 10 * world.ROW_HEIGHT
+            if (kind, col, bottom, width, height, len(phases)) != (
+                    1, column, 256 - top - world.GATE_HEIGHT, (span + 7) // 8, world.GATE_HEIGHT, 8):
+                raise AssertionError((key, 'gate geometry'))
+            counts[view] += 1
+            for y in range(height):
+                # The room bake can contain bars. Only the open phase owns the backdrop.
+                colors = [pixels(frame[:2], y) for frame in phases]
+                base = colors[-1]
+                lines, changed = [], []
+                for phase, frame in enumerate(phases):
+                    source = height - 1 - y + 10 * phase
+                    mask = pixels(frame[2:], y)
+                    for x, bit in enumerate(mask):
+                        covered = (phase < 7 and source < height and x < span
+                                   and (x % 4 < 2 or source % 8 == 0))
+                        if bit != covered:
+                            raise AssertionError((key, phase, x, y, 'gate coverage'))
+                    lines.append([c if bit else None for c, bit in zip(colors[phase], mask, strict=True)])
+                    changed.append(bytes(c if bit else c ^ 3 for c, bit in zip(colors[phase], mask, strict=True)))
+                check_row(base, (colors, changed), lines, (key, y), counts)
+    for key in ('interior', 'left seam', 'right seam', 'opaque bits beyond 16'):
+        if not counts[key]:
+            raise AssertionError(f'no gate coverage for {key}')
+    for key in sorted(counts):
+        print(f'gate {key}: {counts[key]}')
+
+
 def main():
     counts = Counter()
     exits = Counter()
-    for room in world.load().rooms.values():
+    level = world.load()
+    _check_gates(level)
+    for room in level.rooms.values():
         blocks = [b for b in range(30) if room.kind(b) in (2, world.DPRESS, world.PRESS, world.UPRESS)]
         doors = [tile for tile in room.exits if tile.kind == world.EXIT]
         if not blocks and not doors:
