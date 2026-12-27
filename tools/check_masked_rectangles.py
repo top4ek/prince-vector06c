@@ -39,7 +39,7 @@ def draw(pieces, clip, reset_each_row=False):
             row, step = divmod(i // 3, width)
             x = 8 * (start + (width - 1 - step if row % 2 else step))
             y = bottom - row
-            if not (left <= x < right and top <= y < floor):
+            if x + 8 <= left or x >= right or not top <= y < floor:
                 continue
             swap = (step if reset_each_row else i // 3) % 2
             keep, a, b = payload[i:i + 3]
@@ -47,7 +47,7 @@ def draw(pieces, clip, reset_each_row=False):
             if keep != 255 ^ (lo | hi):
                 raise AssertionError(('bad transparency', x, y))
             keep |= 128 >> (y % 8)  # opaque black foreground
-            for bit in range(8):
+            for bit in range(max(0, left - x), min(8, right - x)):
                 flag = 128 >> bit
                 if not keep & flag:
                     screen[x + bit, y] = bool(lo & flag) + 2 * bool(hi & flag)
@@ -66,6 +66,9 @@ def check(actors, clip):
 
 
 def main():
+    for left, right in ((1, 8), (0, 1), (1, 2), (1, 1)):
+        check([{(1, 0): 1}], (left, 0, right, 1))
+
     # Odd height forces a fresh plane order after the first three columns.
     for width in range(1, 7):
         sparse = {(0, 4): 1, (8 * width - 1, 2): 3, (8 * width - 2, 3): 2}
@@ -86,7 +89,8 @@ def main():
             actors.insert(0, guard)
         xs, ys = zip(*hero)
         split = 8 * ((min(xs) + max(xs) + 1) // 16)
-        for left, right in ((0, 128), (0, split), (split, 128)):
+        for left, right in ((0, 128), (0, split), (split, 128),
+                            (0, split + 3), (split - 3, 128), (split - 1, split + 1)):
             for top, floor in ((0, 128), (min(ys) + 1, max(ys)), (0, max(ys) - 1)):
                 corrupted += check(actors, (left, top, right, floor))
                 cases += 1
