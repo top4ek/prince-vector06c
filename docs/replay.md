@@ -243,6 +243,10 @@ With at least one selection, `response_summary` gives each disk's `worst`
 delay in retraces and all tied input `indices` in selection order, without
 duplicates. `worst_delta` subtracts the baseline maximum from the candidate
 maximum, even when different keys caused them. It is not the largest per-key delta.
+Check `regressed_indices` for keys that became slower even if the maximum
+improved. Each input index appears once, in order of its first slowdown.
+`largest_increase` gives the biggest slowdown in retraces, or zero when
+`regressed_indices` is empty.
 
 Only changed frames after the edge qualify; cleanup releases are excluded.
 The tool checks for a pixel change, not attribution or earliest response.
