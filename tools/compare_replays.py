@@ -155,6 +155,7 @@ def reviewed_deadlines(baseline, candidate, schedule):
               for name in names}
     result.update(excluded=[], new_misses=[], recovered=[], lost_poses=[], restored_poses=[])
     result.update(regressed_deadlines=[], largest_lateness_increase=0)
+    result.update(longer_pose_intervals=[], largest_interval_increase=0)
     previous_due = 0
     previous = dict.fromkeys(names, 0)
     adjacent = {}
@@ -164,7 +165,7 @@ def reviewed_deadlines(baseline, candidate, schedule):
         due = row[0]
         if type(due) is not int or not previous_due < due <= len(baseline['frames']):
             raise ValueError(f'invalid or unordered deadline: {due}')
-        previous_due = due
+        start_due, previous_due = previous_due, due
         if len(row) == 2:
             if row[1] not in ('hold', 'transition'):
                 raise ValueError('expected hold or transition')
@@ -173,6 +174,7 @@ def reviewed_deadlines(baseline, candidate, schedule):
             continue
         missed = []
         baseline_delay = None
+        baseline_gap = None
         for name, report, arrival in zip(names, (baseline, candidate), row[1:]):
             stats = result[name]
             if arrival is None:
@@ -185,6 +187,15 @@ def reviewed_deadlines(baseline, candidate, schedule):
             _require_change(report, name, arrival)
             if name in adjacent:
                 _record_interval(stats['pose_intervals'], adjacent[name], arrival)
+                gap = arrival - adjacent[name]
+                if name == 'baseline':
+                    baseline_gap = gap
+                elif baseline_gap is not None and gap > baseline_gap:
+                    result['longer_pose_intervals'].append({
+                        'deadlines': [start_due, due], 'baseline': baseline_gap, 'candidate': gap,
+                    })
+                    result['largest_interval_increase'] = max(
+                        result['largest_interval_increase'], gap - baseline_gap)
             adjacent[name] = arrival
             previous[name] = arrival
             delay = max(0, arrival - due)

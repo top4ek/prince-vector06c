@@ -174,6 +174,23 @@ class CompareReplays(unittest.TestCase):
             'interval_counts': {3: 2}, 'worst': 3,
             'worst_pairs': [[1, 4], [26, 29]],
         })
+        self.assertEqual(result['longer_pose_intervals'], [
+            {'deadlines': [1, 3], 'baseline': 2, 'candidate': 3},
+        ])
+
+    def test_equal_histograms_can_hide_longer_on_time_intervals(self):
+        for capture in (self.a, self.b):
+            capture['frames'] = [{'frame_sha256': str(i)} for i in range(25)]
+        result = reviewed_deadlines(self.a, self.b, [
+            [1, 1, 1], [6, 5, 6], [10, 10, 10], [12, 'hold'],
+            [15, 15, 15], [21, 19, 21], [25, 25, 25],
+        ])
+        self.assertEqual(result['regressed_deadlines'], [])
+        self.assertEqual(result['longer_pose_intervals'], [
+            {'deadlines': [1, 6], 'baseline': 4, 'candidate': 5},
+            {'deadlines': [15, 21], 'baseline': 4, 'candidate': 6},
+        ])
+        self.assertEqual(result['largest_interval_increase'], 2)
 
     def test_late_pose_can_disappear_or_return_without_changing_misses(self):
         for capture in (self.a, self.b):
@@ -205,6 +222,8 @@ class CompareReplays(unittest.TestCase):
         ])
         self.assertEqual(result['regressed_deadlines'], [])
         self.assertEqual(result['largest_lateness_increase'], 0)
+        self.assertEqual(result['longer_pose_intervals'], [])
+        self.assertEqual(result['largest_interval_increase'], 0)
 
     def test_missing_is_not_zero_delay(self):
         result = reviewed_deadlines(self.a, self.b, [[1, None, None]])
