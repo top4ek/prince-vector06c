@@ -204,12 +204,90 @@ def _check_swords(level):
         print(f'sword {key}: {counts[key]}')
 
 
+def _check_debris(level):
+    """Compare the last board and settled shaft against both lower layers."""
+    counts = Counter()
+    width = world.TILE_WIDTH
+    board = world._loose_board_pixels()
+    for room in level.rooms.values():
+        patches = level.room_patches(room.number)
+        art = bytearray(world._room_raster(room))
+        world._erase_baked_flasks(art, room)
+        for tile in room.loose:
+            top = world.ROOM_TOP + tile.row * world.ROW_HEIGHT + world.FLOOR_PROP_TOP
+            for row in range(top, top + world.FLOOR_PROP_THICKNESS):
+                start = row * world.SCREEN_SIZE + world.ROOM_X + tile.col * width
+                art[start:start + width] = bytes(width)
+        inverse = art.translate(bytes.maketrans(bytes(range(4)), bytes((3, 2, 1, 0))))
+        for key, data in patches.items():
+            if data[1] != 4:
+                continue
+            incoming = len(key) == 3
+            source = level.rooms[key[-2]]
+            tile = next(t for t in source.loose if t.block == key[-1])
+            if incoming:
+                support = next(r for r in range(3)
+                               if room.kind(10 * r + tile.col) not in (world.SPACE, 20))
+                alternate = world._incoming_loose_patch(inverse, tile, support)
+                counts['incoming'] += 1
+            else:
+                support = world._loose_support_row(room, tile)
+                alternate = world._loose_patch(inverse, bytearray(len(art)), room, tile,
+                                               bytes(width * world.FLOOR_PROP_THICKNESS))
+                counts['outgoing' if support is None else 'local'] += 1
+            surface = (world.STATUS_TOP if support is None else
+                       world.ROOM_TOP + support * world.ROW_HEIGHT + world.LANDING_Y)
+            x = world.ROOM_X + tile.col * width
+            top = (surface - world.LOOSE_BOARD_ROWS if incoming else
+                   world.ROOM_TOP + tile.row * world.ROW_HEIGHT + world.FLOOR_PROP_TOP - 1)
+            variants = []
+            for patch_data in (data, alternate):
+                _, col, _, columns, _, phases = world.decode_patch(patch_data)
+                last, settled = phases[world.LOOSE_FALL_STEPS:world.LOOSE_HOLE_FRAME + 1]
+                if (col * 8, columns * 8, last[0], settled[:2]) != (
+                        x, width, 256 - surface, (256 - surface, surface - top)):
+                    raise AssertionError((key, 'debris geometry'))
+                variants.append((last[2], settled[2]))
+            for y in range(surface - top):
+                start = (surface - 1 - y) * world.SCREEN_SIZE + x
+                base = bytes(art[start:start + width])
+                settled = [pixels(frame, y) for _, frame in variants]
+                ink = [a if a == b else None for a, b in zip(*settled, strict=True)]
+                expected = [None] * width
+                if support is not None and y < 2:
+                    first = 2 if incoming or y == 0 else 1
+                    for dx in range(first, width - int(incoming), 3 + y):
+                        expected[dx] = 2 + y
+                if ink != expected:
+                    raise AssertionError((key, y, 'fragment mask or color'))
+                counts['fragment pixels'] += sum(c is not None for c in ink)
+                counts['same-color pixels'] += sum(c == bg for c, bg in zip(ink, base))
+                counts['fragment pixels beyond 16'] += sum(c is not None for c in ink[16:])
+                if y < world.LOOSE_BOARD_ROWS:
+                    offset = (world.LOOSE_BOARD_ROWS - 1 - y) * width
+                    plank = board[offset:offset + width]
+                    if any(pixels(last, y) != plank for last, _ in variants):
+                        raise AssertionError((key, y, 'last plank'))
+                    # Empty rows must re-enter settled, never with the plank back.
+                    rows = [[base, plank, settled[0]],
+                            [inverse[start:start + width], plank, settled[1]]]
+                    check_row(base, rows, [[None] * width, plank, ink], (key, y), counts)
+                elif settled != [base, bytes(inverse[start:start + width])]:
+                    raise AssertionError((key, y, 'shaft restoration'))
+    for label in ('incoming', 'outgoing', 'local', 'fragment pixels beyond 16'):
+        if not counts[label]:
+            raise AssertionError(f'no debris coverage for {label}')
+    for label in sorted(counts):
+        print(f'debris {label}: {counts[label]}')
+
+
 def main():
     counts = Counter()
     exits = Counter()
     level = world.load()
     _check_gates(level)
     _check_swords(level)
+    _check_debris(level)
     for room in level.rooms.values():
         blocks = [b for b in range(30) if room.kind(b) in (2, world.DPRESS, world.PRESS, world.UPRESS)]
         doors = [tile for tile in room.exits if tile.kind == world.EXIT]
