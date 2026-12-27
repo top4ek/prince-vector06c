@@ -288,6 +288,13 @@ largest such increase in retraces, or zero if none. For example, `[7,8,11]`
 adds deadline 7 and an increase of 3 even though both builds missed it.
 Early arrivals count as on time, so `[14,12,15]` adds only 1 retrace.
 
+Each disk's `pose_intervals` measures retraces between consecutive reviewed
+arrivals, not every screen change as in `--intervals`. `interval_counts`
+counts each gap length, `worst` gives the longest gap, and `worst_pairs`
+lists all tied `[start, end]` arrival retraces. Holds and transitions break
+the sequence for both disks; a missing pose breaks it only for that disk.
+Without a complete pair the counts and pairs are empty and `worst` is `null`.
+
 ## Scope and limitations
 
 This tool provides replay/capture diagnostics for M0-RES02 and PERF-07(a). It

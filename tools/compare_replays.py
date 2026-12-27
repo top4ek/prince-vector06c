@@ -99,34 +99,39 @@ def compare(baseline, candidate, *, windows=None):
     return first
 
 
+def _interval_stats():
+    return {'interval_counts': {}, 'worst': None, 'worst_pairs': []}
+
+
+def _record_interval(stats, start, end):
+    gap = end - start
+    counts = stats['interval_counts']
+    counts[gap] = counts.get(gap, 0) + 1
+    if stats['worst'] is None or gap > stats['worst']:
+        stats['worst'] = gap
+        stats['worst_pairs'].clear()
+    if gap == stats['worst']:
+        stats['worst_pairs'].append([start, end])
+
+
 def visible_intervals(report):
     """Count complete change-to-change gaps in a validated replay."""
     previous = report['initial']['frame']['sha256']
     changes = []
-    histogram = {}
-    worst = None
-    worst_pairs = []
+    stats = _interval_stats()
     for frame in report['frames']:
         current = frame['frame_sha256']
         if current == previous:
             continue
         index = frame['retrace']
         if changes:
-            gap = index - changes[-1]
-            histogram[gap] = histogram.get(gap, 0) + 1
-            if worst is None or gap > worst:
-                worst = gap
-                worst_pairs.clear()
-            if gap == worst:
-                worst_pairs.append([changes[-1], index])
+            _record_interval(stats, changes[-1], index)
         changes.append(index)
         previous = current
     count = len(report['frames'])
     return {
         'changes': changes,
-        'interval_counts': histogram,
-        'worst': worst,
-        'worst_pairs': worst_pairs,
+        **stats,
         'leading_unchanged': changes[0] - 1 if changes else count,
         'trailing_unchanged': count - changes[-1] if changes else 0,
     }
@@ -145,12 +150,14 @@ def reviewed_deadlines(baseline, candidate, schedule):
     if not isinstance(schedule, list) or not schedule:
         raise ValueError('expected a nonempty deadline list')
     names = ('baseline', 'candidate')
-    result = {name: {'late': [], 'missing': [], 'worst_lateness': None}
+    result = {name: {'late': [], 'missing': [], 'worst_lateness': None,
+                     'pose_intervals': _interval_stats()}
               for name in names}
     result.update(excluded=[], new_misses=[], recovered=[], lost_poses=[], restored_poses=[])
     result.update(regressed_deadlines=[], largest_lateness_increase=0)
     previous_due = 0
     previous = dict.fromkeys(names, 0)
+    adjacent = {}
     for row in schedule:
         if not isinstance(row, list) or len(row) not in (2, 3):
             raise ValueError('expected [due, baseline, candidate] or [due, reason]')
@@ -162,6 +169,7 @@ def reviewed_deadlines(baseline, candidate, schedule):
             if row[1] not in ('hold', 'transition'):
                 raise ValueError('expected hold or transition')
             result['excluded'].append(row)
+            adjacent.clear()
             continue
         missed = []
         baseline_delay = None
@@ -169,11 +177,15 @@ def reviewed_deadlines(baseline, candidate, schedule):
             stats = result[name]
             if arrival is None:
                 stats['missing'].append(due)
+                adjacent.pop(name, None)
                 missed.append(True)
                 continue
             if type(arrival) is not int or not previous[name] < arrival <= len(report['frames']):
                 raise ValueError(f'{name}: invalid or unordered arrival at deadline {due}')
             _require_change(report, name, arrival)
+            if name in adjacent:
+                _record_interval(stats['pose_intervals'], adjacent[name], arrival)
+            adjacent[name] = arrival
             previous[name] = arrival
             delay = max(0, arrival - due)
             if name == 'baseline':

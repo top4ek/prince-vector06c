@@ -155,6 +155,24 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(result['candidate'], {
             'late': [{'due': 1, 'arrival': 3, 'delay': 2}],
             'missing': [6], 'worst_lateness': 2, 'misses': 2,
+            'pose_intervals': {'interval_counts': {}, 'worst': None, 'worst_pairs': []},
+        })
+
+    def test_pose_intervals_ignore_background_changes_and_break_at_exclusions(self):
+        for capture in (self.a, self.b):
+            capture['frames'] = [{'frame_sha256': str(i)} for i in range(30)]
+        result = reviewed_deadlines(self.a, self.b, [
+            [1, 1, 1], [3, 3, 4], [7, 7, None], [11, 11, 12],
+            [12, 'hold'], [18, 18, 18], [19, 'transition'], [26, 26, 26],
+            [30, 30, 29],
+        ])
+        self.assertEqual(result['baseline']['pose_intervals'], {
+            'interval_counts': {2: 1, 4: 3}, 'worst': 4,
+            'worst_pairs': [[3, 7], [7, 11], [26, 30]],
+        })
+        self.assertEqual(result['candidate']['pose_intervals'], {
+            'interval_counts': {3: 2}, 'worst': 3,
+            'worst_pairs': [[1, 4], [26, 29]],
         })
 
     def test_late_pose_can_disappear_or_return_without_changing_misses(self):
