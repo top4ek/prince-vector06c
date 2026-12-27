@@ -159,11 +159,57 @@ def _check_gates(level):
         print(f'gate {key}: {counts[key]}')
 
 
+def _check_swords(level):
+    """Only visible differences are recoverable from baked art, not same-color ink."""
+    counts = Counter()
+    for room in level.rooms.values():
+        if not room.swords:
+            continue
+        art = world._room_raster(room)
+        patches = level.room_patches(room.number)
+        for tile in room.swords:
+            key = room.number, tile.block
+            kind, col, bottom, width, height, phases = world.decode_patch(patches[key])
+            x = world.ROOM_X + tile.col * world.TILE_WIDTH
+            landing = world.ROOM_TOP + tile.row * world.ROW_HEIGHT + world.LANDING_Y
+            if (kind, col * 8, bottom, width, height, len(phases)) != (
+                    3, x, 256 - landing - 6, 4, 18, 2):
+                raise AssertionError((key, 'sword geometry'))
+            floor = (landing - 1) * world.SCREEN_SIZE + x
+            columns = set()
+            for y in range(height):
+                row = 255 - bottom - y
+                start = row * world.SCREEN_SIZE + x
+                present = art[start:start + width * 8]
+                clear = present
+                if landing <= row < landing + 4:
+                    clear = art[floor:floor + world.TILE_WIDTH] + present[world.TILE_WIDTH:]
+                colors = [pixels(frame, y) for frame in phases]
+                if colors != [present, clear]:
+                    raise AssertionError((key, row, 'sword pickup or adjacent decoration'))
+                ink = [c if c != bg else None for c, bg in zip(present, clear, strict=True)]
+                visible = [i for i, c in enumerate(ink) if c is not None]
+                columns.update(visible)
+                counts['visible pixels'] += len(visible)
+                changed = [bytes(c if c != bg else bg ^ 3
+                                 for c, bg in zip(frame, clear, strict=True)) for frame in colors]
+                check_row(clear, (colors, changed), [ink, [None] * len(clear)], (key, row), counts)
+            if not columns:
+                raise AssertionError((key, 'missing sword'))
+            counts['pickups'] += 1
+            counts['span over 16 pixels'] += max(columns) - min(columns) + 1 > 16
+    if not counts['pickups']:
+        raise AssertionError('no sword coverage')
+    for key in sorted(counts):
+        print(f'sword {key}: {counts[key]}')
+
+
 def main():
     counts = Counter()
     exits = Counter()
     level = world.load()
     _check_gates(level)
+    _check_swords(level)
     for room in level.rooms.values():
         blocks = [b for b in range(30) if room.kind(b) in (2, world.DPRESS, world.PRESS, world.UPRESS)]
         doors = [tile for tile in room.exits if tile.kind == world.EXIT]
