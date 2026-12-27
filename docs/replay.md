@@ -295,6 +295,13 @@ lists all tied `[start, end]` arrival retraces. Holds and transitions break
 the sequence for both disks; a missing pose breaks it only for that disk.
 Without a complete pair the counts and pairs are empty and `worst` is `null`.
 
+`longer_pose_intervals` compares the same two consecutive deadlines on both
+disks. For example, `{"deadlines": [1, 6], "baseline": 4, "candidate": 5}`
+marks a gap that grew by one retrace, even if both poses arrived on time.
+Holds, transitions and missing arrivals on either disk break the comparison.
+`largest_interval_increase` is zero if no matched gap grew. Review increases
+alongside the schedule: a longer gap alone does not imply a missed deadline.
+
 ## Scope and limitations
 
 This tool provides replay/capture diagnostics for M0-RES02 and PERF-07(a). It
