@@ -44,7 +44,8 @@ def conditions(report):
 
 def samples(report):
     frames = report['frames']
-    if not frames or len(frames) != report['scenario']['frames']:
+    count = report['scenario']['frames']
+    if type(count) is not int or not frames or len(frames) != count:
         raise ValueError('incomplete replay')
     for index in range(len(frames) + 1):
         if index == 0:
@@ -52,7 +53,7 @@ def samples(report):
             visible = entry['frame']['sha256']
         else:
             entry = frames[index - 1]
-            if entry['retrace'] != index:
+            if type(entry['retrace']) is not int or entry['retrace'] != index:
                 raise ValueError(f'expected retrace {index}')
             visible = entry['frame_sha256']
         vram = entry['vram']
@@ -230,6 +231,9 @@ def response_latency(baseline, candidate, index, left, right):
     if edge.get('cleanup') or not 0 <= start < len(baseline['frames']):
         raise ValueError('expected a measured input edge')
     for name, report, end in (('baseline', baseline, left), ('candidate', candidate, right)):
+        # JSON true and 1.0 compare equal to 1, even inside matched input lists.
+        if type(report['inputs'][index]['retrace']) is not int:
+            raise ValueError(f'{name}: expected integer retrace for input {index}')
         if end is None:
             continue
         frames = report['frames']
