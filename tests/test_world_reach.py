@@ -1,4 +1,4 @@
-"""CBT06: sample the room 3 duel through extension and recovery."""
+"""CBT06/17: sample strike extension and recovery in mapped guard rooms."""
 import shutil
 import tempfile
 from pathlib import Path
@@ -8,7 +8,7 @@ from tools import replay
 from tools.profile_world import boot, start
 
 
-def strike(session, addr, text, facing, gap, mode, hp=3):
+def strike(session, addr, text, facing, gap, mode, hp=3, *, room=3):
     def get(name, size=1):
         return int.from_bytes(session.read(addr(name), size), 'little')
 
@@ -17,9 +17,16 @@ def strike(session, addr, text, facing, gap, mode, hp=3):
 
     kid = mode == 'kid'
     armed = mode != 'unarmed'
-    x = 170 if facing == 4 else 190
-    restart_at(session.request, session.run_frames, text, addr('walk_room_3'), 1, x, facing)
+    row, anchor = {3: (1, 188), 21: (0, 164)}[room]
+    x = anchor + (-18 if facing == 4 else 2)
+    target = addr(f'walk_room_{room}')
+    restart_at(session.request, session.run_frames, text, target, row, x, facing)
+    assert get('walk_room', 2) == target
     slot = get('world_guard_slot', 2)
+    guards = addr('world_guard_state')
+    assert slot == guards + 2 * (room - 1), (room, slot)
+    other = guards + 2 * ((21 if room == 3 else 3) - 1)
+    before = session.read(other, 2)
     session.request(42, addr=slot, data=[x + (gap if facing == 4 else -gap), hp])
     put('world_guard_dir', 5 - facing)
     put('world_guard_action', 1 if kid else 3)
@@ -38,6 +45,8 @@ def strike(session, addr, text, facing, gap, mode, hp=3):
         if mode in ('kid', 'retreat') and frame in (0, 6):
             session.request(47, scancode=key, action=int(frame == 0))
         guard, life = session.read(slot, 2)
+        if not kid:
+            assert life == hp, (room, frame, life)
         distance = abs((get('placement_dx') + 159) % 256 - guard)
         health = life if kid else get('world_life')
         if get(action) == 3:
@@ -46,12 +55,14 @@ def strike(session, addr, text, facing, gap, mode, hp=3):
         elif trace:
             break
         width, _, pixels = session.frame()
-        band = pixels[width * 70 * 4:width * 140 * 4]
+        top = row * 70
+        band = pixels[width * top * 4:width * (top + 70) * 4]
         if previous != band:
             changes.append(frame)
             previous = band
         session.run_frames(1)
-    print(facing, mode, gap, trace, 'visible', changes, flush=True)
+    print(room, facing, mode, gap, trace, 'visible', changes, flush=True)
+    assert session.read(other, 2) == before
     assert {3, 4, 5, 6, 7} <= trace.keys(), trace
     contact = gap + (9 if mode == 'retreat' else 0)
     assert trace[4][1] == contact, trace
@@ -76,6 +87,8 @@ def main():
                     low = 13 if mode == 'unarmed' else 20
                     for gap in (low - 1, low, 48, 49):
                         strike(session, symbols.address, text, facing, gap, mode)
+                        if mode == 'unarmed':
+                            strike(session, symbols.address, text, facing, gap, mode, room=21)
                 strike(session, symbols.address, text, facing, 40, 'retreat')
                 strike(session, symbols.address, text, facing, 28, 'kid', hp=1)
 
