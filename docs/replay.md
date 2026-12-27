@@ -282,6 +282,12 @@ codes still apply; the schedule is evidence, not an automatic release gate.
 respectively, above). A late pose still counts as visible: `[4,6,null]`
 reports a loss at 4 but no new miss, since both builds missed the deadline.
 
+`regressed_deadlines` lists deadlines where both poses appeared but the
+candidate was further behind schedule. `largest_lateness_increase` is the
+largest such increase in retraces, or zero if none. For example, `[7,8,11]`
+adds deadline 7 and an increase of 3 even though both builds missed it.
+Early arrivals count as on time, so `[14,12,15]` adds only 1 retrace.
+
 ## Scope and limitations
 
 This tool provides replay/capture diagnostics for M0-RES02 and PERF-07(a). It
