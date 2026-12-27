@@ -270,6 +270,9 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(faster['response_summary']['regressed_indices'], [])
         self.assertEqual(faster['response_summary']['largest_increase'], 0)
         self.assertEqual(self.identity(2, *options, '--response', '0', '1', '4'), '')
+        for left, right in (('2', '2'), ('1', '3'), ('missing', '2'), ('1', 'missing')):
+            with self.subTest(left=left, right=right):
+                self.assertEqual(self.identity(2, *options, '--response', '0', left, right), '')
 
     def test_missing_actions_do_not_distort_paired_latency(self):
         for capture, digest in ((self.a, '1'), (self.b, '2')):
@@ -293,6 +296,9 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(mixed['response_summary']['baseline'], {'worst': 1, 'indices': [3]})
         self.assertEqual(mixed['response_summary']['regressed_indices'], [3])
         self.assertEqual(self.identity(2, '--response', '0', 'missing', '3'), '')
+        self.assertEqual(self.identity(2, *options, '--response', '0', 'missing', '2'), '')
+        repeated = json.loads(self.identity(1, *options, '--response', '0', '2', 'missing'))
+        self.assertEqual(repeated['response_summary'], summary)
 
     def test_reviewed_response_skips_unrelated_change(self):
         for capture in (self.a, self.b):
