@@ -243,6 +243,12 @@ def response_latency(baseline, candidate, index, left, right):
 
 
 def _response_summary(responses):
+    reviewed = {}
+    for row in responses:
+        index = row['index']
+        if reviewed.setdefault(index, row) != row:
+            raise ValueError(f'conflicting first responses for input {index}')
+    responses = reviewed.values()
     summary = {}
     if any(row['delta'] is None for row in responses):
         groups = {'lost_indices': {}, 'restored_indices': {}, 'missing_both_indices': {}}
@@ -360,7 +366,8 @@ def main():
                         help='compare reviewed pose arrivals from a JSON schedule')
     parser.add_argument('--response', nargs=3, action='append',
                         metavar=('INPUT_INDEX', 'BASE_FRAME', 'CAND_FRAME'),
-                        help='compare reviewed action retraces for a zero-based input index; '
+                        help='compare first action retraces per zero-based input index; '
+                             'repeated reviews must agree; '
                              'use missing for absent actions (only pairs count toward latency)')
     result = {}
     args = parser.parse_args()
