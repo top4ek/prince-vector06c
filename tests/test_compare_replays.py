@@ -101,13 +101,13 @@ class CompareReplays(unittest.TestCase):
                     {'baseline': a, 'candidate': b, 'count': n} for a, b, n in expected])
                 paths.reverse()
 
-    def identity(self, status):
+    def identity(self, status, *options):
         with tempfile.TemporaryDirectory() as directory:
             paths = [Path(directory) / name for name in ('base.json', 'candidate.json')]
             for path, capture in zip(paths, (self.a, self.b)):
                 path.write_text(json.dumps(capture))
             run = subprocess.run([sys.executable, '-m', 'tools.compare_replays',
-                                  *paths, '--identity', '--intervals'],
+                                  *paths, '--identity', '--intervals', *options],
                                  capture_output=True, text=True)
         self.assertEqual(run.returncode, status, run.stderr)
         return run.stdout
@@ -118,6 +118,7 @@ class CompareReplays(unittest.TestCase):
         self.b['frames'][1]['frame_sha256'] = 'f' * 64
         self.a['frames'][0]['frame_sha256'] = 'f' * 64
         result = json.loads(self.identity(1))
+        self.assertNotIn('response_summary', result)
         self.assertEqual(result['candidate']['changes'], [2])
         self.assertEqual(result['baseline']['worst_pairs'], [[1, 2]])
         self.assertEqual(result['candidate']['worst_pairs'], [])
@@ -180,6 +181,25 @@ class CompareReplays(unittest.TestCase):
                      [[1, 2, None], [2, 1, None]], [[1, 1, None], [2, 1, None]]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 reviewed_deadlines(self.a, self.b, rows)
+
+    def test_worst_responses_follow_each_disk_on_parity_failure(self):
+        for capture, digest in ((self.a, '1'), (self.b, '2')):
+            capture['provenance']['disk']['sha256'] = digest * 64
+            capture['inputs'] = [{'retrace': 0, 'scancode': key, 'action': 'down'}
+                                 for key in (42, 79, 80)]
+            capture['frames'][0]['frame_sha256'] = digest * 64
+            capture['frames'].append(dict(capture['frames'][0], retrace=3))
+            capture['scenario']['frames'] = 3
+        options = ('--response', '2', '3', '1', '--response', '0', '1', '2',
+                   '--response', '1', '3', '1', '--response', '2', '3', '1')
+        result = json.loads(self.identity(1, *options))
+        self.assertEqual([row['delta'] for row in result['responses']], [-2, 1, -2, -2])
+        self.assertEqual(result['response_summary'], {
+            'baseline': {'worst': 3, 'indices': [2, 1]},
+            'candidate': {'worst': 2, 'indices': [0]},
+            'worst_delta': -1,
+        })
+        self.assertEqual(self.identity(2, *options, '--response', '0', '1', '4'), '')
 
     def test_reviewed_response_skips_unrelated_change(self):
         for capture in (self.a, self.b):

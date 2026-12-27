@@ -239,6 +239,11 @@ python -m tools.compare_replays baseline.json candidate.json --response 0 8 9
 `responses` reports the logged edge and delays of 5 and 6 retraces (`delta`
 +1, candidate minus baseline). Repeat `--response` for more edges or combine
 with `--intervals`. The zero-based index distinguishes simultaneous keys.
+With at least one selection, `response_summary` gives each disk's `worst`
+delay in retraces and all tied input `indices` in selection order, without
+duplicates. `worst_delta` subtracts the baseline maximum from the candidate
+maximum, even when different keys caused them. It is not the largest per-key delta.
+
 Only changed frames after the edge qualify; cleanup releases are excluded.
 The tool checks for a pixel change, not attribution or earliest response.
 Parity exit codes still apply, even when the response delays match.
