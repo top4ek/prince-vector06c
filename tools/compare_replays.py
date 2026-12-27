@@ -207,6 +207,16 @@ def response_latency(baseline, candidate, index, left, right):
             'candidate': right - start, 'delta': right - left}
 
 
+def _response_summary(responses):
+    summary = {}
+    for side in ('baseline', 'candidate'):
+        worst = max(row[side] for row in responses)
+        indices = dict.fromkeys(row['index'] for row in responses if row[side] == worst)
+        summary[side] = {'worst': worst, 'indices': list(indices)}
+    summary['worst_delta'] = summary['candidate']['worst'] - summary['baseline']['worst']
+    return summary
+
+
 def _verified_dump(report, directory, retrace):
     if not 0 <= retrace <= len(report['frames']):
         raise ValueError(f'retrace {retrace} outside capture')
@@ -323,6 +333,7 @@ def main():
         if args.response:
             result['responses'] = [response_latency(baseline, candidate, *selection)
                                    for selection in args.response]
+            result['response_summary'] = _response_summary(result['responses'])
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         parser.error(f'incomparable reports: {exc}')
     if args.intervals:
