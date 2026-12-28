@@ -90,8 +90,8 @@ def measure(folder, name, code, groups):
     return _run(rom, code, command, pattern, 6 if groups else 0, expected)
 
 
-def _run(rom, code, commands, pattern, cursor, expected, *, vram=None):
-    image = code.ljust(512, b'\0') + commands.ljust(256, b'\0') + pattern
+def _run(rom, code, commands, pattern, cursor, expected, *, vram=None, base=0x300):
+    image = (code.ljust(base - 0x100, b'\0') + commands).ljust(0x300, b'\0') + pattern
     if vram is not None:
         image = image.ljust(0x8000 - 0x100, b'\0') + vram
     rom.write_bytes(image)
@@ -99,7 +99,8 @@ def _run(rom, code, commands, pattern, cursor, expected, *, vram=None):
                                    '--dump-cpu', '--dump-memory', '-run-frames', '2'],
                                   text=True, timeout=10, cwd=rom.parent)
     stop = re.search(r'PC=010A SP=7000 CC=(\d+)', log)
-    if not stop or f'H=03 L={cursor:02X}' not in log:
+    high, low = divmod(base + cursor, 256)
+    if not stop or f'H={high:02X} L={low:02X}' not in log:
         raise RuntimeError(f'{rom.name}: unexpected return: {log[:250]}')
     pages = '80' if len(expected) == 256 else '[89A-F][0-9A-F]'
     actual = bytes.fromhex(' '.join(re.findall(rf'^{pages}[0-9A-F]0: (.*)$', log, re.M)))
@@ -110,7 +111,7 @@ def _run(rom, code, commands, pattern, cursor, expected, *, vram=None):
     return int(stop[1])
 
 
-def _chain(rom, code, planes):
+def _chain(rom, code, planes, base=0x300):
     pattern = bytes(range(1, 256)) * 2
     expected = bytearray(0x8000)
     commands = bytearray()
@@ -128,7 +129,7 @@ def _chain(rom, code, planes):
     commands.append(0)
     cursor = len(commands)
     commands.extend((1, 0, 0x80, 0, 4, 0))  # Poison the background if executed.
-    return _run(rom, code, commands, pattern, cursor, expected)
+    return _run(rom, code, commands, pattern, cursor, expected, base=base)
 
 
 def _departure(folder, variants, codes, planes, overhead):
@@ -176,10 +177,24 @@ def main():
             for count, start in enumerate(range(0, len(jobs), len(codes)), 1):
                 before, after, stack = (job.result() - overhead for job in jobs[start:start + len(codes)])
                 print(4 * count, before, after, after - before, stack, stack - before, sep=',')
+        # Put each byte of the first command, then the six-command
+        # chain's terminator, at 02FFh. Keep scratch fixed at 0400h.
+        crossings = {}
+        for distance in (1, 2, 3, 4, 5, 6 * 5 + 1):
+            base = 0x300 - distance
+            harness = HARNESS.replace('0300h', f'{base:04x}h')
+            crossings[base] = [assemble(folder, f'{name}-{base:x}', harness + kernel)
+                               for name, kernel in variants.items()]
         for planes in ((0xC000, 0xE000), (0xE000, 0xC000)):
             costs = [_chain(folder / f'{name}-chain.rom', code, planes) - overhead
                      for name, code in zip(variants, codes)]
             print(f'Chain {planes[0]:04X} first (cc):', *costs)
+            for base, relocated in crossings.items():
+                measured = [_chain(folder / f'{name}-{base:x}.rom', code, planes, base) - overhead
+                            for name, code in zip(variants, relocated)]
+                if measured != costs:
+                    raise RuntimeError(f'{base:04X}: expected {costs} cc, got {measured}')
+            print(f'{len(crossings)} page crossings matched aligned VRAM, return and cycles')
             _departure(folder, variants, codes, planes, overhead)
 
 
