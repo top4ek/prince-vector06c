@@ -30,9 +30,14 @@ def conditions(report):
     for flag in ('--boot-rom', '-fdd'):
         args[args.index(flag) + 1] = None
     # List equality alone treats false and 0.0 as retrace zero.
+    previous = 0
+    last = len(report['frames'])
     for index, edge in enumerate(report['inputs']):
         if not isinstance(edge, dict) or type(edge.get('retrace')) is not int:
             raise ValueError(f'expected integer retrace for input {index}')
+        if not previous <= edge['retrace'] <= last:
+            raise ValueError(f'out-of-range or unordered retrace for input {index}')
+        previous = edge['retrace']
     frame = report['initial']['frame']
     return {
         'scenario': digest(report['scenario']['sha256']),
