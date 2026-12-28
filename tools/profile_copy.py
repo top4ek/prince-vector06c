@@ -9,6 +9,10 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
+from .art_source import actor_pixels
+from .check_copy_heights import EMPTY, span
+from .check_plane_order import strips
+
 
 HARNESS = '''.org 0100h
     di
@@ -160,6 +164,52 @@ def _departure(folder, variants, codes, planes, overhead):
         print(f'{phase} {planes[0]:04X} first (cumulative cc):', *costs)
 
 
+def _art_copy(folder, variants, codes, overhead, underlay, direction, shift, overlap, clipped):
+    anchor = 64 + shift
+    pixels = actor_pixels('5', 1, anchor, 80, direction)
+    if overlap:
+        guard = actor_pixels('4.GD', 1, anchor - direction * 24, 80, -direction)
+        if guard.keys().isdisjoint(pixels):
+            raise ValueError('combat poses no longer overlap')
+        pixels = guard | pixels
+    if clipped:
+        floor = max(y for x, y in pixels) - 5
+        pixels = {p: color for p, color in pixels.items() if p[1] < floor}
+
+    # Independent pixel oracle: screen rows run backwards within a column.
+    expected = bytearray(underlay)
+    for (x, y), color in pixels.items():
+        bit = 128 >> (x % 8)
+        for plane in range(2):
+            index = 0x4000 + plane * 0x2000 + (x // 8) * 256 + 255 - y
+            if color & (1 << plane):
+                expected[index] |= bit
+            else:
+                expected[index] &= ~bit
+
+    commands = bytearray()
+    scratch = bytearray()
+    for column, bottom, data in strips(pixels, False):
+        first = 127 - bottom
+        start, groups = span(EMPTY, (first, first + len(data) // 2))
+        for plane in range(2):
+            dest = 0xC080 + plane * 0x2000 + column * 256 + start
+            commands.append(groups)
+            commands.extend(dest.to_bytes(2, 'little'))
+            commands.extend((0x400 + len(scratch)).to_bytes(2, 'little'))
+            index = dest - 0x8000
+            scratch.extend(underlay[index:index + groups * 4])
+            row = len(scratch) - groups * 4 + first - start
+            for lo, hi in zip(data[::2], data[1::2]):
+                scratch[row] = (scratch[row] & ~(lo | hi)) | (hi if plane else lo)
+                row += 1
+    commands.append(0)
+    case = f'{direction}-{shift}-{overlap}-{clipped}'
+    return [_run(folder / f'{name}-{case}.rom', code, commands, scratch,
+                 len(commands), expected, vram=underlay) - overhead
+            for name, code in zip(variants, codes)]
+
+
 def main():
     with TemporaryDirectory(prefix='vector-copy-') as tmp:
         folder = Path(tmp)
@@ -196,6 +246,18 @@ def main():
                     raise RuntimeError(f'{base:04X}: expected {costs} cc, got {measured}')
             print(f'{len(crossings)} page crossings matched aligned VRAM, return and cycles')
             _departure(folder, variants, codes, planes, overhead)
+        underlay = bytes(range(256)) * 128
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for overlap in (False, True):
+                for clipped in (False, True):
+                    jobs = {(direction, shift): pool.submit(
+                        _art_copy, folder, variants, codes, overhead, underlay,
+                        direction, shift, overlap, clipped)
+                        for direction in (-1, 1) for shift in range(8)}
+                    results = {case: job.result() for case, job in jobs.items()}
+                    worst = [max((costs[i], case) for case, costs in results.items())
+                             for i in range(len(codes))]
+                    print(f'Art {overlap=} {clipped=} worst (cc, (direction, shift)):', *worst)
 
 
 if __name__ == '__main__':
