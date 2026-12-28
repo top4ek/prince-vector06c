@@ -37,6 +37,11 @@ def conditions(report):
             raise ValueError(f'expected integer retrace for input {index}')
         if not previous <= edge['retrace'] <= last:
             raise ValueError(f'out-of-range or unordered retrace for input {index}')
+        scancode = edge.get('scancode')
+        if type(scancode) is not int or not 0 <= scancode <= 255:
+            raise ValueError(f'expected byte scancode for input {index}')
+        if edge.get('action') not in ('down', 'up'):
+            raise ValueError(f'expected down or up for input {index}')
         previous = edge['retrace']
     frame = report['initial']['frame']
     return {
