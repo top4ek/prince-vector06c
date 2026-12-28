@@ -48,10 +48,34 @@ PARITY = '''    mov a,c
 '''
 
 
-def kernel(alternating, masked):
+# C = visible AND (plane0 OR plane1). Only index zero is transparent.
+COVERAGE = '''    xchg
+    mov a,m
+    inx h
+    ora m
+    dcx h
+    xchg
+    ana c
+    mov c,a
+'''
+REPLACE = '''    ldax d
+    xra m
+    ana c
+    xra m
+    mov m,a
+    inx d
+'''
+
+
+def kernel(alternating, masked, *, opaque=False):
     start, finish = (PARITY, '') if alternating else ('', SWAP)
     write = WRITE.format(mask='    ana c\n' if masked else '')
     load = LOAD_MASK if masked else ''
+    if opaque:
+        if not masked:
+            raise ValueError('opaque replacement requires visibility')
+        load += COVERAGE
+        write = REPLACE
     return start + 'row:\n' + load + write + SWAP + write + finish + '''    inr l
     dcr b
     jnz row
