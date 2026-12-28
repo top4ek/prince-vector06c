@@ -55,7 +55,8 @@ Exit 0 means the visible frame and physical VRAM hashes match at every
 retrace, including 0. Exit 1 identifies the first difference and affected
 plane weights; inspect the corresponding artifacts in both directories.
 Exit 2 means the captures are incomplete or not comparable. Disk and listing
-identity may differ. This checks output parity, not timing or game state.
+identity may differ. Both reports must give matching positive integers for
+frame width and height. This checks output parity, not timing or game state.
 
 Add `--identity` to include a path-free `identity` object in JSON output,
 alone or alongside metrics such as `--intervals`. It labels the baseline

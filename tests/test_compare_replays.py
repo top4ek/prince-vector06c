@@ -112,6 +112,18 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(run.returncode, status, run.stderr)
         return run.stdout
 
+    def test_frame_dimensions_must_be_positive_integers(self):
+        for capture in (self.a, self.b):
+            capture['provenance']['disk']['sha256'] = '1' * 64
+        self.identity(0)
+        a, b = self.a['initial']['frame'], self.b['initial']['frame']
+        for axis in ('width', 'height'):
+            for left, right in ((True, 1), (1, 1.0), (0, 0), (-1, -1), (1, 2)):
+                with self.subTest(axis=axis, left=left, right=right):
+                    a[axis], b[axis] = left, right
+                    self.assertEqual(self.identity(2), '')
+            a[axis] = b[axis] = 1
+
     def test_matching_inputs_must_follow_replay_timeline(self):
         for capture in (self.a, self.b):
             capture['provenance']['disk']['sha256'] = '1' * 64
