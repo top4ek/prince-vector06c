@@ -90,8 +90,11 @@ def measure(folder, name, code, groups):
     return _run(rom, code, command, pattern, 6 if groups else 0, expected)
 
 
-def _run(rom, code, commands, pattern, cursor, expected):
-    rom.write_bytes(code.ljust(512, b'\0') + commands.ljust(256, b'\0') + pattern)
+def _run(rom, code, commands, pattern, cursor, expected, *, vram=None):
+    image = code.ljust(512, b'\0') + commands.ljust(256, b'\0') + pattern
+    if vram is not None:
+        image = image.ljust(0x8000 - 0x100, b'\0') + vram
+    rom.write_bytes(image)
     log = subprocess.check_output(['v6emul', '-rom', rom, '-speed', 'max', '--halt-exit',
                                    '--dump-cpu', '--dump-memory', '-run-frames', '2'],
                                   text=True, timeout=10, cwd=rom.parent)
@@ -128,6 +131,34 @@ def _chain(rom, code, planes):
     return _run(rom, code, commands, pattern, cursor, expected)
 
 
+def _departure(folder, variants, codes, planes, overhead):
+    # Replay each prefix from the same patterned screen. The oracle paints
+    # only the current pose, independently of the caller's erase commands.
+    underlay = bytes(range(1, 256)) * 128 + bytes(range(1, 129))
+    commands = bytearray()
+    pattern = bytearray()
+    for phase, spans in (('tall', ((0, 128),)),
+                         ('short', ((0, 52), (52, 24), (76, 52))),
+                         ('gone', ((52, 24),))):
+        expected = bytearray(underlay)
+        for plane in planes:
+            index = plane + 0x80 - 0x8000
+            if phase == 'tall':
+                expected[index:index + 128] = bytes(128)
+            elif phase == 'short':
+                expected[index + 52:index + 76] = bytes([0x55 if plane == 0xC000 else 0xAA]) * 24
+            for offset, rows in spans:
+                start = index + offset
+                commands.append(rows // 4)
+                commands.extend((0x8000 + start).to_bytes(2, 'little'))
+                commands.extend((0x400 + len(pattern)).to_bytes(2, 'little'))
+                pattern.extend(expected[start:start + rows])
+        costs = [_run(folder / f'{name}-{phase}.rom', code, commands + b'\0',
+                      pattern, len(commands) + 1, expected, vram=underlay) - overhead
+                 for name, code in zip(variants, codes)]
+        print(f'{phase} {planes[0]:04X} first (cumulative cc):', *costs)
+
+
 def main():
     with TemporaryDirectory(prefix='vector-copy-') as tmp:
         folder = Path(tmp)
@@ -149,6 +180,7 @@ def main():
             costs = [_chain(folder / f'{name}-chain.rom', code, planes) - overhead
                      for name, code in zip(variants, codes)]
             print(f'Chain {planes[0]:04X} first (cc):', *costs)
+            _departure(folder, variants, codes, planes, overhead)
 
 
 if __name__ == '__main__':
