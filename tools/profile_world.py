@@ -16,7 +16,7 @@ def observer(symbols):
     # The script runs at instruction boundaries. Retain a small sequenced ring
     # across IPC reads: several stage changes can occur in a single retrace.
     names = ('start_pose render_start render_end pace_store prepare_pose prepare_end '
-             'pace_wait frame show_walk_room world_stage_room draw_background '
+             'pace_wait frame show_walk_room world_stage_room fdd_read draw_background '
              'world_load_mask clear_workspace world_room_drawn reveal_walk_room')
     points = {symbols.address(name): name for name in names.split()}
     points[0x38] = 'irq_vector'
@@ -150,6 +150,7 @@ def capture(session, symbols, edges, count, control):
     for row in rows:
         row['held'] = not any(row['frame'] < f <= row['frame'] + row['retraces'] for f in changes)
     return dict(inputs=edges, samples=samples, changes=changes, blank=blank,
+                fdd_reads=[frame for _, name, _, frame in events if name == 'fdd_read'],
                 intervals=intervals, worst=max(intervals, key=lambda x: x[1], default=None),
                 input_latency=latency, states=states, missed=sum(r['missed'] for r in rows),
                 worst_prepare=max(r['prepare'] for r in rows), worst_commit=max(r['commit'] for r in rows),
