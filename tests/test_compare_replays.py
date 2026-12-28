@@ -128,6 +128,33 @@ class CompareReplays(unittest.TestCase):
                         edge['retrace'] = retrace
                 self.assertEqual(self.identity(2), '')
 
+    def test_keyboard_edges_must_be_valid_before_pairing(self):
+        for capture in (self.a, self.b):
+            capture['inputs'] = [
+                {'retrace': 0, 'scancode': 255, 'action': 'down'},
+                {'retrace': 1, 'scancode': 0, 'action': 'down'},
+                {'retrace': 2, 'scancode': 0, 'action': 'up'},
+            ]
+        self.assertIsNone(compare(self.a, self.b))
+        for capture in (self.a, self.b):
+            edge = capture['inputs'][1]
+            for invalid in (False, 0.0):
+                edge['scancode'] = invalid
+                with self.assertRaisesRegex(ValueError, 'scancode'):
+                    compare(self.a, self.b)
+            edge['scancode'] = 0
+        valid = self.a['inputs'][1]
+        for key, values in [('scancode', (-1, 256, '0', None)),
+                            ('action', ('press', 1, False, None))]:
+            for value in values:
+                with self.subTest(key=key, value=value):
+                    edge = {**valid, key: value}
+                    if value is None:
+                        del edge[key]
+                    self.a['inputs'][1] = self.b['inputs'][1] = edge
+                    with self.assertRaisesRegex(ValueError, 'input 1'):
+                        compare(self.a, self.b)
+
     def test_unreviewed_input_retraces_must_be_integers(self):
         for capture in (self.a, self.b):
             capture['provenance']['disk']['sha256'] = '1' * 64
