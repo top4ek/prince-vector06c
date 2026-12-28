@@ -43,7 +43,33 @@ def kernels():
     jmp rows16
 '''
     body = ''.join(f'rows{height}:{group}' for height in range(20, 0, -4))
-    return baseline, head + dispatch + body + '    mov a,b\n    ora a\n    jnz copy_group' + tail
+    specialized = head + dispatch + body + '    mov a,b\n    ora a\n    jnz copy_group' + tail
+    # After PUSH H, AC holds the source and DE the destination. Patch
+    # the restore operand only in this writable, IRQ-disabled probe.
+    prefix, _ = head.split('    mov h,a')
+    stack = prefix + '''    lxi h,0
+    dad sp
+    shld restore_sp+1
+    mov h,a
+    mov l,c
+    sphl
+    xchg
+copy_group:
+    pop d
+    mov m,e
+    inr l
+    mov m,d
+    inr l
+    pop d
+    mov m,e
+    inr l
+    mov m,d
+    inr l
+    dcr b
+    jnz copy_group
+restore_sp:
+    lxi sp,0''' + tail
+    return {'baseline': baseline, 'specialized': specialized, 'stack': stack}
 
 
 def assemble(folder, name, source):
@@ -81,16 +107,16 @@ def main():
         overhead = measure(folder, 'control', empty, 0)
         # Three NOPs preserve the stop PC but are not part of the harness.
         overhead -= 12
-        codes = [assemble(folder, name, HARNESS + kernel)
-                 for name, kernel in zip(('baseline', 'specialized'), kernels(), strict=True)]
-        print('Kernel bytes (baseline, specialized):', *(len(code) - len(empty) for code in codes))
-        print('rows,baseline_cc,specialized_cc,delta_cc')
+        variants = kernels()
+        codes = [assemble(folder, name, HARNESS + kernel) for name, kernel in variants.items()]
+        print(f"Kernel bytes ({', '.join(variants)}):", *(len(code) - len(empty) for code in codes))
+        print('rows,baseline_cc,specialized_cc,delta_cc,stack_cc,stack_delta_cc')
         with ThreadPoolExecutor(max_workers=4) as pool:
             jobs = [pool.submit(measure, folder, name, code, count)
                     for count in range(1, 33) for name, code in enumerate(codes)]
-            for count in range(1, 33):
-                before, after = (job.result() - overhead for job in jobs[2*count-2:2*count])
-                print(4 * count, before, after, after - before, sep=',')
+            for count, start in enumerate(range(0, len(jobs), len(codes)), 1):
+                before, after, stack = (job.result() - overhead for job in jobs[start:start + len(codes)])
+                print(4 * count, before, after, after - before, stack, stack - before, sep=',')
 
 
 if __name__ == '__main__':
