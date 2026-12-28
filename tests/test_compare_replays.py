@@ -16,7 +16,7 @@ def report(disk):
     return {
         'schema': 1, 'scenario': {'sha256': 'c' * 64, 'frames': 2},
         'provenance': {
-            'disk': {'path': disk}, 'boot_rom': {'sha256': 'd' * 64},
+            'disk': {'path': disk}, 'boot_rom': {'path': 'boot', 'sha256': 'd' * 64},
             'emulator': {'version': '1', 'protocol_version': 2},
             'emulator_argv': ['v6emul', '--boot-rom', 'boot', '-fdd', disk],
         },
@@ -111,6 +111,28 @@ class CompareReplays(unittest.TestCase):
                                  capture_output=True, text=True)
         self.assertEqual(run.returncode, status, run.stderr)
         return run.stdout
+
+    def test_launch_paths_must_match_each_reports_own_files(self):
+        for capture in (self.a, self.b):
+            capture['provenance']['disk']['sha256'] = '1' * 64
+        candidate = self.b['provenance']
+        candidate['boot_rom']['path'] = candidate['emulator_argv'][2] = 'other/boot'
+        self.identity(0)
+        for capture in (self.a, self.b):
+            provenance = capture['provenance']
+            args = provenance['emulator_argv']
+            for flag, source in (('--boot-rom', 'boot_rom'), ('-fdd', 'disk')):
+                with self.subTest(source=source, disk=provenance['disk']['path']):
+                    index = args.index(flag) + 1
+                    path = args[index]
+                    args[index] = 'wrong'
+                    self.assertEqual(self.identity(2), '')
+                    args[index] = provenance[source]['path'] = ''
+                    self.assertEqual(self.identity(2), '')
+                    args[index] = provenance[source]['path'] = path
+                    args.extend([flag, path])
+                    self.assertEqual(self.identity(2), '')
+                    del args[-2:]
 
     def test_frame_dimensions_must_be_positive_integers(self):
         for capture in (self.a, self.b):

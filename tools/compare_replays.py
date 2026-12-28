@@ -44,8 +44,14 @@ def conditions(report):
         raise ValueError('missing emulator version')
     # Compare flags (including extra arguments), not paths in separate worktrees.
     args = provenance['emulator_argv'][1:]
-    for flag in ('--boot-rom', '-fdd'):
-        args[args.index(flag) + 1] = None
+    for flag, source in (('--boot-rom', 'boot_rom'), ('-fdd', 'disk')):
+        path = provenance[source]['path']
+        if not isinstance(path, str) or not path or args.count(flag) != 1:
+            raise ValueError(f'expected one {flag} with a recorded path')
+        index = args.index(flag) + 1
+        if index == len(args) or args[index] != path:
+            raise ValueError(f'{flag} does not match recorded {source} path')
+        args[index] = None
     # List equality alone treats false and 0.0 as retrace zero.
     previous = 0
     last = len(report['frames'])
