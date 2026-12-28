@@ -1,4 +1,4 @@
-"""CBT07/08: player parry window and program 0 defense in room 3."""
+"""CBT07/08/17: staged parry and counter in both mapped guard rooms."""
 import hashlib
 import shutil
 import tempfile
@@ -12,12 +12,19 @@ READY, ATTACK, BLOCK, HURT = 1, 3, 4, 5
 CTRL, SHIFT = 162, 160
 
 
-def exchange(session, symbols, text, script, facing, press, counter=False):
+def exchange(session, symbols, text, script, room, facing, press, counter):
     addr = symbols.address
     start(session, symbols, text, 1, 0, 0)
-    x = 170 if facing == 4 else 190
-    restart_at(session.request, session.run_frames, text, addr('walk_room_3'), 1, x, facing)
+    row, anchor = {3: (1, 188), 21: (0, 164)}[room]
+    x = anchor + (-18 if facing == 4 else 2)
+    target = addr(f'walk_room_{room}')
+    restart_at(session.request, session.run_frames, text, target, row, x, facing)
+    assert int.from_bytes(session.read(addr('walk_room'), 2), 'little') == target
     slot = int.from_bytes(session.read(addr('world_guard_slot'), 2), 'little')
+    guards = addr('world_guard_state')
+    assert slot == guards + 2 * (room - 1), (room, slot)
+    other = guards + 2 * ((21 if room == 3 else 3) - 1)
+    inactive = session.read(other, 2)
     session.request(42, addr=slot, data=[x + (28 if facing == 4 else -28), 3])
     for name, value in dict(guard_dir=5 - facing, guard_action=ATTACK, guard_frame=0,
                             guard_wait=0, sword=1, kid_combat=READY, kid_frame=0).items():
@@ -35,7 +42,8 @@ def exchange(session, symbols, text, script, facing, press, counter=False):
         assert not any('show_walk_room' in o['text'] or 'world_stage_room' in o['text']
                        for o in session.request(110).get('overlays', [])), trace
         width, _, pixels = session.frame()
-        digest = hashlib.sha256(memoryview(pixels)[width*70*4:width*140*4]).digest()
+        stride = width * 70 * 4
+        digest = hashlib.sha256(memoryview(pixels)[row * stride:(row + 1) * stride]).digest()
         if pictures and digest != pictures[-1]:
             changes.append(frame)
         pictures.append(digest)
@@ -74,7 +82,8 @@ def exchange(session, symbols, text, script, facing, press, counter=False):
         assert states[hit][:2] == (ATTACK, HURT), trace
         assert states[hit - 1][:2] == (ATTACK, BLOCK), trace
         assert all(g != ATTACK for _, g, *_ in states[hit:]), trace
-    print(facing, press, counter, 'worst', max(b-a for a, b in zip(changes, changes[1:])), trace)
+    assert session.read(other, 2) == inactive, (room, trace)
+    print(room, facing, press, counter, 'worst', max(b-a for a, b in zip(changes, changes[1:])), trace)
     return pictures, shift if counter else edge
 
 
@@ -85,11 +94,11 @@ def main():
         disk = shutil.copyfile(replay.DEFAULT_DISK, Path(temp) / 'prince.fdd')
         script = Path(temp) / 'world.lua'
         script.write_text(observer(symbols))
-        for facing in (4, 1):
+        for room, facing in ((3, 4), (3, 1), (21, 4), (21, 1)):
             for press, counter in ((None, False), (0, False), (4, False), (1, False),
                                    (3, False), (2, False), (2, True)):
                 with boot(disk) as session:
-                    pictures, edge = exchange(session, symbols, text, script, facing, press, counter)
+                    pictures, edge = exchange(session, symbols, text, script, room, facing, press, counter)
                 if press is None:
                     neutral = pictures
                 elif press in (0, 4):
