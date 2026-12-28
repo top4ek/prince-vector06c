@@ -434,6 +434,29 @@ class CompareReplays(unittest.TestCase):
             capture['staging'] = [{'symbol': 'room', 'address': address, 'data': [5]}]
         self.assertIsNone(compare(self.a, self.b))
 
+    def test_absolute_staging_requires_the_same_target(self):
+        for capture in (self.a, self.b):
+            capture['staging'] = [dict(symbol=None, address=0, data=[0, 255])]
+        self.assertIsNone(compare(self.a, self.b))
+        self.b['staging'][0]['address'] = 1
+        with self.assertRaisesRegex(ValueError, 'different staging'):
+            compare(self.a, self.b)
+
+    def test_invalid_staging_on_either_disk(self):
+        valid = dict(symbol=None, address=65535, data=[0])
+        self.a['staging'] = self.b['staging'] = [valid]
+        self.assertIsNone(compare(self.a, self.b))
+        for capture in (self.a, self.b):
+            for field, values in [('address', [-1, 65536, False, 65535.0]),
+                                  ('data', [[], [0, 1], [False], [0.0], [-1], [256], '0']),
+                                  ('symbol', ['', 0])]:
+                for value in values:
+                    with self.subTest(field=field, value=value):
+                        capture['staging'] = [{**valid, field: value}]
+                        with self.assertRaisesRegex(ValueError, 'invalid staging'):
+                            compare(self.a, self.b)
+            capture['staging'] = [valid]
+
     def test_initial_visible_difference_precedes_final_plane_difference(self):
         self.b['frames'][-1]['vram']['planes']['8'] = 'f' * 64
         self.assertEqual(compare(self.a, self.b), 'retrace 2: plane 8')

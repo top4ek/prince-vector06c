@@ -18,6 +18,23 @@ def digest(value):
     return value
 
 
+def _staging_key(write):
+    address = write['address']
+    data = write['data']
+    symbol = write['symbol']
+    if not isinstance(data, list) or not data or any(
+            type(byte) is not int or not 0 <= byte <= 255 for byte in data):
+        raise ValueError('invalid staging bytes')
+    if type(address) is not int or not 0 <= address <= 0x10000 - len(data):
+        raise ValueError('invalid staging address range')
+    # Only named targets can relocate between builds.
+    if symbol is None:
+        return address, data
+    if not isinstance(symbol, str) or not symbol:
+        raise ValueError('invalid staging symbol')
+    return symbol, data
+
+
 def conditions(report):
     if report['schema'] != SCHEMA_VERSION or report['capture']['vram'] is not True:
         raise ValueError('expected a current tools.replay --vram report')
@@ -49,7 +66,7 @@ def conditions(report):
         'boot ROM': digest(provenance['boot_rom']['sha256']),
         'emulator': (emulator['version'], emulator['protocol_version'], args),
         'boot': report['boot'],
-        'staging': [(s['symbol'], s['data']) for s in report['staging']],
+        'staging': [_staging_key(s) for s in report['staging']],
         'inputs': report['inputs'],
         'capture': report['capture'],
         'dimensions': (frame['width'], frame['height']),
