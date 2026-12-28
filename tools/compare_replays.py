@@ -61,6 +61,10 @@ def conditions(report):
             raise ValueError(f'expected down or up for input {index}')
         previous = edge['retrace']
     frame = report['initial']['frame']
+    for axis in ('width', 'height'):
+        value = frame[axis]
+        if type(value) is not int or value <= 0:
+            raise ValueError(f'expected positive integer frame {axis}')
     return {
         'scenario': digest(report['scenario']['sha256']),
         'boot ROM': digest(provenance['boot_rom']['sha256']),
