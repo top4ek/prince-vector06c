@@ -1,8 +1,9 @@
-"""Run xvfb-run -a python -m tools.profile_copy_run build/copy-run.
+"""Compare playable disks on a REG07 replay (default: run).
 
 Use a new output directory. Reports and PNGs survive a comparison failure;
 exit 1 from compare_replays signals a divergent pair, not a passing trial.
 """
+import argparse
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,11 +15,13 @@ from .profile_copy import kernels
 
 
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit(__doc__)
-    output = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--scene', choices=('run', 'stand', 'step'), default='run')
+    args = parser.parse_args()
+    output = args.output.resolve()
     output.mkdir(parents=True)
-    scenario = ROOT / 'tests/scenarios/reg07_run.json'
+    scenario = ROOT / f'tests/scenarios/reg07_{args.scene}.json'
     variants = kernels()
     with TemporaryDirectory() as directory:
         probe = Path(directory)
