@@ -1486,6 +1486,8 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, epilog='Without arguments, build the playable prince.fdd.')
     profile = parser.add_mutually_exclusive_group()
+    profile.add_argument('--profile-copy-layout', action='store_true',
+                         help='check copy kernel placement in the default playable build')
     profile.add_argument('--profile', action='store_true', help='measure every transition with v6emul')
     profile.add_argument('--profile-strike-matrix', action='store_true',
                          help='measure strike continuation at all 64 pairs of X phases')
@@ -1524,15 +1526,17 @@ def main():
                         help='zero-based LEVEL1 row for the combat or walking probe (default: 1)')
     parser.add_argument('--boot-disk', action='store_true',
                         help='build a self-contained boot disk with the EDD cache')
-    if len(sys.argv) == 1:
+    if len(sys.argv) == 1 or sys.argv[1:] == ['--profile-copy-layout']:
         from .level1 import load
         level = load()
-        build(parser, parser.parse_args(('--walk-probe', '--boot-disk')), level=level)
+        build(parser, parser.parse_args(['--walk-probe', '--boot-disk', *sys.argv[1:]]), level=level)
     else:
         build(parser, parser.parse_args())
 
 
 def build(parser, args, *, level=None):
+    if args.profile_copy_layout and level is None:
+        parser.error('--profile-copy-layout requires the default build without other options')
     phase_cache = not (args.shift_tables or args.rotate_tables or args.paired_columns)
     if args.walk_probe and (not phase_cache or args.combat_entry or args.shadow or args.profile):
         parser.error('--walk-probe requires EDD and is separate from combat, shadow and profiling')
@@ -1629,8 +1633,8 @@ def build(parser, args, *, level=None):
                 for start, end, action in gate_plates(level1, room_row, tile, tile_origin, tile_width):
                     scene.write(f'    .db {start},{end},{action}\n')
                 scene.write('    .db 0,0,0 ; end of plate ranges\n')
-    subprocess.run(['v6asm', '-l', '-I', str(BUILD), '-D', 'PROFILE=0', *placement, *position,
-                    '-o', str(output), 'prototype.asm'], cwd=SRC, check=True)
+    assembler = ['v6asm', '-l', '-I', str(BUILD), '-D', 'PROFILE=0', *placement, *position]
+    subprocess.run([*assembler, '-o', str(output), 'prototype.asm'], cwd=SRC, check=True)
     size = output.stat().st_size
     rooms = []
     if world:
@@ -1652,7 +1656,8 @@ def build(parser, args, *, level=None):
     reserved = (WORLD_BACKGROUND_BYTES + 256 + WORLD_OBJECT_BYTES if world else
                 WALK_BACKGROUND_BYTES + 256 if args.walk_probe else
                 1280 if args.hybrid_strike else 256)
-    if size + 0x100 > scratch - reserved:
+    limit = scratch - reserved - 0x100
+    if size > limit:
         raise SystemExit(f'ROM overlaps the renderer workspace: {size} bytes')
     print(f'{frames} poses; {art} bytes of sprite data; {background} bytes of background; '
           f'ROM {size} bytes; workspace {0x8000 - scratch} bytes at {scratch - 256:04X}h')
@@ -1665,6 +1670,9 @@ def build(parser, args, *, level=None):
     else:
         disk = PHASES_FDD
     media = ['-fdd', str(disk)] if phase_cache else []
+    if args.profile_copy_layout:
+        from .profile_copy import measure_layout
+        measure_layout(assembler, size, limit)
     if args.profile:
         from .profile_scene import measure
         measure(ROOT, frames, placement + position, media, strike_start, parry_start, predecessors)
