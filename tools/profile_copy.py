@@ -166,16 +166,37 @@ def _departure(folder, variants, codes, planes, overhead):
 
 def _art_copy(folder, variants, codes, overhead, underlay, direction, shift, overlap, clipped):
     anchor = 64 + shift
-    pixels = actor_pixels('5', 1, anchor, 80, direction)
-    if overlap:
-        guard = actor_pixels('4.GD', 1, anchor - direction * 24, 80, -direction)
-        if guard.keys().isdisjoint(pixels):
-            raise ValueError('combat poses no longer overlap')
-        pixels = guard | pixels
+    prince = actor_pixels('5', 1, anchor, 80, direction)
+    guard = actor_pixels('4.GD', 1, anchor - direction * 24, 80, -direction) if overlap else {}
     if clipped:
-        floor = max(y for x, y in pixels) - 5
-        pixels = {p: color for p, color in pixels.items() if p[1] < floor}
+        floor = max(y for x, y in prince.keys() | guard.keys()) - 5
+        prince = {p: color for p, color in prince.items() if p[1] < floor}
+        guard = {p: color for p, color in guard.items() if p[1] < floor}
+    if overlap and guard.keys().isdisjoint(prince):
+        raise ValueError('combat poses no longer overlap')
 
+    case = f'{direction}-{shift}-{overlap}-{clipped}'
+    costs = {}
+
+    def update(phase, pixels, previous, screen):
+        commands, scratch, bounds = _art_commands(pixels, previous, underlay)
+        expected = _art_screen(pixels, underlay)
+        costs[phase] = [_run(folder / f'{name}-{case}-{phase}.rom', code, commands,
+                             scratch, len(commands), expected, vram=screen) - overhead
+                        for name, code in zip(variants, codes)]
+        # Every kernel matched this full snapshot; restart from it to time
+        # the next update separately, without accumulating command chains.
+        return bounds, expected
+
+    pair = update('draw', guard | prince, {}, underlay)
+    if overlap:
+        for actor, pixels in (('prince', prince), ('guard', guard)):
+            survivor = update(actor, pixels, *pair)
+            update(f'{actor}-gone', {}, *survivor)
+    return costs
+
+
+def _art_screen(pixels, underlay):
     # Independent pixel oracle: screen rows run backwards within a column.
     expected = bytearray(underlay)
     for (x, y), color in pixels.items():
@@ -186,12 +207,17 @@ def _art_copy(folder, variants, codes, overhead, underlay, direction, shift, ove
                 expected[index] |= bit
             else:
                 expected[index] &= ~bit
+    return expected
 
+
+def _art_commands(pixels, previous, underlay):
     commands = bytearray()
     scratch = bytearray()
-    for column, bottom, data in strips(pixels, False):
-        first = 127 - bottom
-        start, groups = span(EMPTY, (first, first + len(data) // 2))
+    columns = {x: (127 - bottom, data) for x, bottom, data in strips(pixels, False)}
+    bounds = {x: (first, first + len(data) // 2) for x, (first, data) in columns.items()}
+    for column in sorted(previous.keys() | columns.keys()):
+        first, data = columns.get(column, (0, b''))
+        start, groups = span(previous.get(column, EMPTY), bounds.get(column, EMPTY))
         for plane in range(2):
             dest = 0xC080 + plane * 0x2000 + column * 256 + start
             commands.append(groups)
@@ -204,10 +230,7 @@ def _art_copy(folder, variants, codes, overhead, underlay, direction, shift, ove
                 scratch[row] = (scratch[row] & ~(lo | hi)) | (hi if plane else lo)
                 row += 1
     commands.append(0)
-    case = f'{direction}-{shift}-{overlap}-{clipped}'
-    return [_run(folder / f'{name}-{case}.rom', code, commands, scratch,
-                 len(commands), expected, vram=underlay) - overhead
-            for name, code in zip(variants, codes)]
+    return commands, scratch, bounds
 
 
 def main():
@@ -255,9 +278,10 @@ def main():
                         direction, shift, overlap, clipped)
                         for direction in (-1, 1) for shift in range(8)}
                     results = {case: job.result() for case, job in jobs.items()}
-                    worst = [max((costs[i], case) for case, costs in results.items())
-                             for i in range(len(codes))]
-                    print(f'Art {overlap=} {clipped=} worst (cc, (direction, shift)):', *worst)
+                    for phase in next(iter(results.values())):
+                        worst = [max((costs[phase][i], case) for case, costs in results.items())
+                                 for i in range(len(codes))]
+                        print(f'Art {overlap=} {clipped=} {phase} worst (cc, (direction, shift)):', *worst)
 
 
 if __name__ == '__main__':
