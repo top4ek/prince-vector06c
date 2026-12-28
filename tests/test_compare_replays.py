@@ -112,6 +112,21 @@ class CompareReplays(unittest.TestCase):
         self.assertEqual(run.returncode, status, run.stderr)
         return run.stdout
 
+    def test_unreviewed_input_retraces_must_be_integers(self):
+        for capture in (self.a, self.b):
+            capture['provenance']['disk']['sha256'] = '1' * 64
+            capture['inputs'] = [{'retrace': 0, 'scancode': key, 'action': 'down'}
+                                 for key in (79, 225)]
+            capture['frames'][0]['frame_sha256'] = 'f' * 64
+        self.assertIsNone(compare(self.a, self.b))
+        for capture in (self.a, self.b):
+            edge = capture['inputs'][1]
+            for invalid in (False, 0.0):
+                edge['retrace'] = invalid
+                self.assertEqual(self.identity(2), '')
+                self.assertEqual(self.identity(2, '--response', '0', '1', '1'), '')
+            edge['retrace'] = 0
+
     def test_integer_timeline_required_on_both_disks(self):
         for capture in (self.a, self.b):
             capture['provenance']['disk']['sha256'] = '1' * 64

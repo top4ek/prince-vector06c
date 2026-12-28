@@ -29,6 +29,10 @@ def conditions(report):
     args = provenance['emulator_argv'][1:]
     for flag in ('--boot-rom', '-fdd'):
         args[args.index(flag) + 1] = None
+    # List equality alone treats false and 0.0 as retrace zero.
+    for index, edge in enumerate(report['inputs']):
+        if not isinstance(edge, dict) or type(edge.get('retrace')) is not int:
+            raise ValueError(f'expected integer retrace for input {index}')
     frame = report['initial']['frame']
     return {
         'scenario': digest(report['scenario']['sha256']),
