@@ -2,14 +2,18 @@
 
 Use a new output directory. Reports and PNGs survive a comparison failure;
 exit 1 from compare_replays signals a divergent pair, not a passing trial.
+The cold_start_right trial also saves per-disk .timing.json reports from
+independent instrumented boots with the same Right hold and an idle control.
 """
 import argparse
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from . import profile_world
 from .paths import ROOT
 from .profile_copy import kernels
 
@@ -50,6 +54,10 @@ def main():
             subprocess.run([sys.executable, '-m', 'tools.replay', '--scenario', scenario,
                             '--vram', '--artifacts', output / name,
                             '--output', output / f'{name}.json'], cwd=probe, check=True)
+            if args.scene == 'cold_start_right':
+                timing = profile_world.profile(probe / 'prince.fdd', probe / 'build/prototype.lst',
+                                               [args.scene])
+                (output / f'{name}.timing.json').write_text(json.dumps(timing) + '\n')
     result = subprocess.run([sys.executable, '-m', 'tools.compare_replays',
                              output / 'baseline.json', output / 'specialized.json',
                              '--identity', '--intervals', '--windows'])
