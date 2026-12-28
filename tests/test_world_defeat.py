@@ -55,8 +55,12 @@ def defeat(session, symbols, text):
         events.update(o['text'].split()[0] for o in session.request(110).get('overlays', []))
         hp, action, phase = read('world_life', 3)
         if hp:
-            struck = True
-            assert not phases and hp == 1 and action == ATTACK, (frame, hp, action)
+            # Retraces before the first combat tick still show the staged pose.
+            expected = ATTACK if 'combat' in events else READY
+            assert not phases and hp == 1 and action == expected, (frame, hp, action, events)
+            if action == ATTACK:
+                assert frame <= 8 or struck, ('late Shift response', frame)
+                struck = True
         else:
             assert action == DEAD and read('placement_dx') == b'\0', (frame, action)
             if not phases or phase != phases[-1]:

@@ -2082,29 +2082,41 @@ on_retrace:
 .if WALK_PROBE
     push b
     mov b,a
+.if WORLD
+    lda world_raw_keys
+    mov c,a
+    mov a,b
+    sta world_raw_keys
+    mov a,c
+.endif
+.if !WORLD
     lda walk_held
+.endif
     cma
     ana b
     mov c,a
 .if WORLD
-    ; Accumulate edges until world_advance consumes them. Ctrl+Down restarts
-    ; anywhere, including while jumping, exactly like the demo's Ctrl.
+    ; An IRQ can interrupt a pose after its restart check. Consume the
+    ; chord before exposing Down or Shift to that pose. Keep raw history
+    ; so holding the chord across the reload cannot restart twice.
+    mov a,b
+    ani 48h
+    cpi 48h
+    jnz world_game_keys
+    mvi b,0
+    mov a,c
+    ani 48h
+    jz world_edge_stored
+    sta walk_restart
+    jmp world_edge_stored
+world_game_keys:
     lda world_edge
     ora c
     sta world_edge
     mov a,c
     ani 20h
-    jz world_no_pickup_edge
-    sta world_pickup_edge
-world_no_pickup_edge:
-    mov a,b
-    ani 48h
-    cpi 48h
-    jnz world_edge_stored
-    mov a,c
-    ani 48h
     jz world_edge_stored
-    sta walk_restart
+    sta world_pickup_edge
 world_edge_stored:
     mov a,b
     sta walk_held
@@ -3842,6 +3854,9 @@ walk_room: .dw walk_start_room
 walk_reveal: .db 0
 walk_direction: .db 4
 walk_held: .db 0
+.if WORLD
+world_raw_keys: .db 0
+.endif
 walk_next: .dw 0
 walk_jump: .db 0
 walk_restart: .db 0

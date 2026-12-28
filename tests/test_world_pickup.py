@@ -155,6 +155,7 @@ def _restart_priority(session, addr, text):
                 assert session.read(addr('walk_direction'), 1) == bytes([direction])
                 previous = session.frame()[2]
                 changes = []
+                phases = []
                 for code in keys:
                     session.request(47, scancode=code, action=1)
                 for tick in range(1, 221):
@@ -164,7 +165,14 @@ def _restart_priority(session, addr, text):
                     session.run_frames(1)
                     action = session.read(addr('world_kid_combat'), 1)[0]
                     used = session.read(addr(item), 1)[0]
-                    assert not action and not used, (room, direction, keys, tick, action, used)
+                    state = session.read(addr('world_state'), 1)[0]
+                    assert not used, (room, direction, keys, tick, action, used)
+                    phase = state, action
+                    if not phases or phases[-1] != phase:
+                        phases.append(phase)
+                        if action:
+                            assert session.read(addr('walk_held'), 1) == b'\0', (tick, phases)
+                            assert session.read(addr('world_edge'), 1) == b'\0', (tick, phases)
                     pixels = session.frame()[2]
                     if pixels != previous:
                         changes.append(tick)
@@ -172,6 +180,11 @@ def _restart_priority(session, addr, text):
                 if room == 5 and direction == 1 and shift not in keys:
                     width, height, _ = session.frame()
                     Image.frombytes('RGBA', (width, height), previous).save('build/flask-restart.png')
+                # The entry stepfall ends in softland, which shares crouch
+                # frames. Only that landing may stoop, then rise once to idle.
+                if phases[0] == (0, 0):
+                    phases.pop(0)
+                assert phases == [(4, 0), (0, 10), (0, 13), (0, 0)], (room, direction, keys, phases)
                 assert session.read(addr('walk_room'), 2) == entry
                 assert previous == cold, (room, direction, keys)
                 print(room, direction, keys, 'restart display changes', changes)
