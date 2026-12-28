@@ -18,6 +18,7 @@ SCENES = {
     'stand': 'reg07_stand',
     'step': 'reg07_step',
     'cold_start_right': 'cold_start_right',
+    'cold_start_reversal': 'cold_start_reversal',
 }
 
 
