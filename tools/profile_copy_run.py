@@ -1,4 +1,4 @@
-"""Compare playable disks on a REG07 replay (default: run).
+"""Compare playable disks on a cold-start or REG07 replay (default: run).
 
 Use a new output directory. Reports and PNGs survive a comparison failure;
 exit 1 from compare_replays signals a divergent pair, not a passing trial.
@@ -13,15 +13,22 @@ from tempfile import TemporaryDirectory
 from .paths import ROOT
 from .profile_copy import kernels
 
+SCENES = {
+    'run': 'reg07_run',
+    'stand': 'reg07_stand',
+    'step': 'reg07_step',
+    'cold_start_right': 'cold_start_right',
+}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--scene', choices=('run', 'stand', 'step'), default='run')
+    parser.add_argument('--scene', choices=SCENES, default='run')
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True)
-    scenario = ROOT / f'tests/scenarios/reg07_{args.scene}.json'
+    scenario = ROOT / f'tests/scenarios/{SCENES[args.scene]}.json'
     variants = kernels()
     with TemporaryDirectory() as directory:
         probe = Path(directory)
