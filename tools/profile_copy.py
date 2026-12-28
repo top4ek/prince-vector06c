@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from .art_source import actor_pixels
 from .check_copy_heights import EMPTY, span
 from .check_plane_order import strips
+from .paths import SRC
 
 
 HARNESS = '''.org 0100h
@@ -74,6 +75,27 @@ copy_group:
 restore_sp:
     lxi sp,0''' + tail
     return {'baseline': baseline, 'specialized': specialized, 'stack': stack}
+
+
+def measure_layout(assembler, baseline_size, limit):
+    """Link probes only; the stack kernel is not safe to run with game IRQs."""
+    source = (SRC / 'prototype.asm').read_text()
+    variants = kernels()
+    print(f'Resident ROM limit: {limit} bytes')
+    with TemporaryDirectory() as directory:
+        for name, kernel in variants.items():
+            size = baseline_size
+            if name != 'baseline':
+                probe = Path(directory) / f'{name}.asm'
+                output = probe.with_suffix('.rom')
+                probe.write_text(source.replace(variants['baseline'], kernel, 1))
+                subprocess.run([*assembler, '-I', str(SRC), '-o', str(output), str(probe)],
+                               cwd=SRC, check=True)
+                # The world image ends with the resident end address after all overlays.
+                size = int.from_bytes(output.read_bytes()[-2:], 'little') - 0x100
+            margin = limit - size
+            print(f'{name}: {size} bytes, delta {size - baseline_size:+}, '
+                  f'margin {margin:+}, {"fits" if margin >= 0 else "reject"}')
 
 
 def assemble(folder, name, source):
