@@ -1,6 +1,6 @@
 """Run xvfb-run -a python -m tools.profile_copy after tools.check_copy_heights.
 
-One command plus terminator, no IRQ, EDD, beam wait or scene preparation.
+Single commands and two-plane chains; no IRQ, EDD, beam wait or scene preparation.
 Cycles include CALL and return; subtract an otherwise identical empty harness.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -86,18 +86,46 @@ def measure(folder, name, code, groups):
     rom = folder / f'{name}-{groups}.rom'
     pattern = bytes(range(1, 129))
     command = bytes((groups, 64, 0x80, 0, 4, 0))
-    rom.write_bytes(code.ljust(512, b'\0') + command.ljust(256, b'\0') + pattern)
+    expected = bytes(64) + pattern[:4 * groups] + bytes(192 - 4 * groups)
+    return _run(rom, code, command, pattern, 6 if groups else 0, expected)
+
+
+def _run(rom, code, commands, pattern, cursor, expected):
+    rom.write_bytes(code.ljust(512, b'\0') + commands.ljust(256, b'\0') + pattern)
     log = subprocess.check_output(['v6emul', '-rom', rom, '-speed', 'max', '--halt-exit',
                                    '--dump-cpu', '--dump-memory', '-run-frames', '2'],
-                                  text=True, timeout=10, cwd=folder)
+                                  text=True, timeout=10, cwd=rom.parent)
     stop = re.search(r'PC=010A SP=7000 CC=(\d+)', log)
-    if not stop or (groups and 'H=03 L=06' not in log):
+    if not stop or f'H=03 L={cursor:02X}' not in log:
         raise RuntimeError(f'{rom.name}: unexpected return: {log[:250]}')
-    page = bytes.fromhex(' '.join(re.findall(r'^80[0-9A-F]0: (.*)$', log, re.M)))
-    expected = bytes(64) + pattern[:4 * groups] + bytes(192 - 4 * groups)
-    if page != expected:
-        raise RuntimeError(f'{rom.name}: incorrect destination: {page.hex()}')
+    pages = '80' if len(expected) == 256 else '[89A-F][0-9A-F]'
+    actual = bytes.fromhex(' '.join(re.findall(rf'^{pages}[0-9A-F]0: (.*)$', log, re.M)))
+    if actual != expected:
+        mismatch = next((i for i, pair in enumerate(zip(actual, expected))
+                         if pair[0] != pair[1]), min(len(actual), len(expected)))
+        raise RuntimeError(f'{rom.name}: VRAM mismatch at {0x8000 + mismatch:04X}')
     return int(stop[1])
+
+
+def _chain(rom, code, planes):
+    pattern = bytes(range(1, 256)) * 2
+    expected = bytearray(0x8000)
+    commands = bytearray()
+    # End the tall span at FF, then overwrite part of it after a short
+    # span in the next column. Each plane gets distinct source pixels.
+    for groups, offset, source in ((32, 0x80, 129), (1, 0x100, 7), (6, 0xE0, 31)):
+        for plane in planes:
+            dest = plane + offset
+            start = source + (64 if plane == 0xE000 else 0)
+            commands.append(groups)
+            commands.extend(dest.to_bytes(2, 'little'))
+            commands.extend((0x400 + start).to_bytes(2, 'little'))
+            index = dest - 0x8000
+            expected[index:index + groups * 4] = pattern[start:start + groups * 4]
+    commands.append(0)
+    cursor = len(commands)
+    commands.extend((1, 0, 0x80, 0, 4, 0))  # Poison the background if executed.
+    return _run(rom, code, commands, pattern, cursor, expected)
 
 
 def main():
@@ -117,6 +145,10 @@ def main():
             for count, start in enumerate(range(0, len(jobs), len(codes)), 1):
                 before, after, stack = (job.result() - overhead for job in jobs[start:start + len(codes)])
                 print(4 * count, before, after, after - before, stack, stack - before, sep=',')
+        for planes in ((0xC000, 0xE000), (0xE000, 0xC000)):
+            costs = [_chain(folder / f'{name}-chain.rom', code, planes) - overhead
+                     for name, code in zip(variants, codes)]
+            print(f'Chain {planes[0]:04X} first (cc):', *costs)
 
 
 if __name__ == '__main__':
