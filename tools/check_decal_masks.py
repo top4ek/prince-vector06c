@@ -6,6 +6,9 @@ Compare packed writes with the original frames, not a second masked blit.
 """
 from collections import Counter
 
+from PIL import Image
+
+from . import build
 from . import level1 as world
 
 
@@ -56,7 +59,7 @@ def replace(screen, underlay, previous, current):
     return mask
 
 
-def check_row(base, frames, lines, context, counts, *, first_column=0):
+def check_row(base, frames, lines, context, counts, *, first_column=0, changed_lines=None):
     for shift in range(8):
         left = bytes([1]) * shift
         right = bytes([2]) * (-(shift + len(base)) % 8)
@@ -66,6 +69,8 @@ def check_row(base, frames, lines, context, counts, *, first_column=0):
         screen = bytearray(pack(left + base + right))
         # Change the lower layer while covered. Its owner updates exposed pixels.
         for variant in (0, 1):
+            if variant and changed_lines is not None:
+                phases = [decal(line, shift) for line in changed_lines]
             live = bytes(c ^ (3 * variant) for c in base)
             underlay = pack(left + live + right)
             if variant:
@@ -173,6 +178,56 @@ def _check_gates(level):
             raise AssertionError(f'no gate coverage for {key}')
     for key in sorted(counts):
         print(f'gate {key}: {counts[key]}')
+
+
+def _check_flasks(level):
+    """world_flask_sprite_draw only inks black destinations; erase clears all ink bits."""
+    counts = Counter()
+    flasks, locations, planes = build._flask_tables(level)
+    with Image.open(build.ART / 'dungeon' / 'flask.png') as sprite:
+        rows = sprite.tobytes()
+    if len(planes) * 4 != len(rows):
+        raise AssertionError('flask height')
+    for tile, address in zip(flasks, locations, strict=True):
+        room = level.rooms[tile.room]
+        art = bytearray(world._room_raster(room))
+        world._erase_baked_flasks(art, room)
+        x = world.ROOM_X + (tile.col + 1) * world.TILE_WIDTH - 8
+        bottom = world.ROOM_TOP + tile.row * world.ROW_HEIGHT + world.LANDING_Y
+        if address != 0xc000 + (x // 8) * 256 + 255 - bottom:
+            raise AssertionError((tile, 'flask placement'))
+        counts['pickups'] += 1
+        for y in range(len(planes) // 2):
+            context = tile.room, tile.block, y
+            start = (bottom - y) * world.SCREEN_SIZE + x
+            base = bytes(art[start:start + 8])
+            end = len(rows) - y * 8
+            ink = rows[end - 8:end]
+            lo, hi = planes[2*y:2*y + 2]
+            if pack(ink) != bytes((lo, hi)):
+                raise AssertionError((context, 'flask planes'))
+            frames, masks = [], []
+            for live in (base, bytes(c ^ 3 for c in base)):
+                a, b = pack(live)
+                free = ~(a | b)
+                drawn = a | (lo & free), b | (hi & free)
+                visible = bytes(bg or c for bg, c in zip(live, ink, strict=True))
+                if pack(visible) != bytes(drawn):
+                    raise AssertionError((context, 'flask draw'))
+                # Production erase is not a restore on non-black backgrounds.
+                erased = bytes(v & ~(lo | hi) for v in drawn)
+                layer = 'inverted' if frames else 'room'
+                counts[f'{layer} erase pixel differences'] += (
+                    (erased[0] ^ a) | (erased[1] ^ b)).bit_count()
+                frames.append([visible, live])
+                masks.append([[c if c and not bg else None for bg, c in zip(live, ink)],
+                              [None] * 8])
+            check_row(base, frames, masks[0], context, counts, changed_lines=masks[1])
+            counts['ink pixels'] += (lo | hi).bit_count()
+    if not counts['ink pixels'] or counts['opaque bits beyond 16']:
+        raise AssertionError(('flask coverage', counts))
+    for key in sorted(counts):
+        print(f'flask {key}: {counts[key]}')
 
 
 def _check_swords(level):
@@ -303,6 +358,7 @@ def main():
     level = world.load()
     _check_gates(level)
     _check_swords(level)
+    _check_flasks(level)
     _check_debris(level)
     for room in level.rooms.values():
         blocks = [b for b in range(30) if room.kind(b) in (2, world.DPRESS, world.PRESS, world.UPRESS)]
