@@ -48,29 +48,43 @@ def decal(line, shift):
     return mask, ink
 
 
-def replace(screen, underlay, previous, current):
-    """Restore old coverage from the live lower layer before drawing the new phase."""
-    mask, ink = current
-    for i, color in enumerate(ink):
-        col = i % len(mask)
-        old = previous[col]
-        restored = (screen[i] & ~old) | (underlay[i] & old)
-        screen[i] = (restored & ~mask[col]) | color
-    return mask
+def _strips(line, shift):
+    """Split at destination byte pairs; only the first strip needs padding."""
+    for x in range(0, shift + len(line), 16):
+        yield decal(line[max(0, x - shift):x + 16 - shift], shift if not x else 0)
+
+
+def _replace(screen, underlay, previous, strips, counts):
+    stride = len(previous)
+    for index, (mask, ink) in enumerate(strips):
+        width = len(mask)
+        assert width in (1, 2)
+        start = index * 2
+        if not any(mask) and not any(previous[start:start + width]):
+            continue
+        counts['two-byte strips' if width == 2 else 'one-byte tails'] += 1
+        for offset, coverage in enumerate(mask):
+            col = start + offset
+            old = previous[col]
+            for plane in range(2):
+                dst = plane * stride + col
+                restored = (screen[dst] & ~old) | (underlay[dst] & old)
+                screen[dst] = (restored & ~coverage) | ink[plane * width + offset]
+            previous[col] = coverage
 
 
 def check_row(base, frames, lines, context, counts, *, first_column=0, changed_lines=None):
     for shift in range(8):
         left = bytes([1]) * shift
         right = bytes([2]) * (-(shift + len(base)) % 8)
-        phases = [decal(line, shift) for line in lines]
-        empty = decal([None] * len(base), shift)
-        old = empty[0]
+        phases = [tuple(_strips(line, shift)) for line in lines]
+        empty = tuple(_strips([None] * len(base), shift))
+        old = bytearray((shift + len(base) + 7) // 8)
         screen = bytearray(pack(left + base + right))
         # Change the lower layer while covered. Its owner updates exposed pixels.
         for variant in (0, 1):
             if variant and changed_lines is not None:
-                phases = [decal(line, shift) for line in changed_lines]
+                phases = [tuple(_strips(line, shift)) for line in changed_lines]
             live = bytes(c ^ (3 * variant) for c in base)
             underlay = pack(left + live + right)
             if variant:
@@ -78,10 +92,10 @@ def check_row(base, frames, lines, context, counts, *, first_column=0, changed_l
                     covered = old[i % len(old)]
                     screen[i] = (screen[i] & covered) | (value & ~covered)
             # Re-enter with ink over the changing underlay, not a raised door.
-            reentry = 0 if not any(phases[-1][0]) else len(lines) - 1
+            reentry = len(lines) - 1 if any(any(mask) for mask, _ in phases[-1]) else 0
             for phase in [*range(len(lines)), 0, None, reentry]:
                 current = empty if phase is None else phases[phase]
-                old = replace(screen, underlay, old, current)
+                _replace(screen, underlay, old, current, counts)
                 expected = live if phase is None else frames[variant][phase]
                 if screen != pack(left + expected + right):
                     raise AssertionError((context, shift, variant, phase, screen.hex()))
@@ -393,11 +407,16 @@ def main():
                         raise AssertionError((context, phase, 'plate coverage'))
                     lines.append(line)
                 check_row(base[start:start + world.TILE_WIDTH], frames, lines, context, counts)
-    # The current slab and spike inks are nonzero. Force black next to a hole.
-    check_row(b'\x03\x03', [[b'\x00\x03'], [b'\x00\x00']], [[0, None]], 'black', counts)
-    for key in ('spikes', 'opener', 'sinking', 'opaque bits beyond 16'):
+    for key in ('spikes', 'opener', 'sinking', 'opaque bits beyond 16',
+                'two-byte strips', 'one-byte tails'):
         if not counts[key]:
             raise AssertionError(f'no coverage for {key}')
+    # Black and holes swap sides at the strip seam. Keep synthetic counts separate.
+    prefix = bytes([3]) * 15
+    check_row(prefix + b'\x03\x03',
+              [[prefix + b'\x00\x03', prefix + b'\x03\x00'],
+               [bytes(17), bytes(17)]],
+              [[None] * 15 + [0, None], [None] * 15 + [None, 0]], 'black', Counter())
     for key in sorted(counts):
         print(f'{key}: {counts[key]}')
     if not exits['opaque bits beyond 16']:
