@@ -1255,6 +1255,25 @@ def room_layout(number, art_bytes, overlay_bytes):
     return sectors, _room_cylinder(number), extra
 
 
+def _flask_tables(level):
+    flasks = [p for room in level.rooms.values() for p in room.pickups if p.kind == world_data.FLASK]
+    with Image.open(ART / 'dungeon' / 'flask.png') as sprite:
+        if sprite.mode != 'P' or sprite.width != 8 or sprite.height > world_data.LANDING_Y:
+            raise ValueError('flask.png must be an eight-pixel-wide indexed sprite')
+        rows = sprite.tobytes()
+        if max(rows) > 3:
+            raise ValueError('flask.png may use palette indices 0 through 3')
+        flask_planes = bytes(
+            sum((rows[y * 8 + x] >> plane & 1) << (7 - x) for x in range(8))
+            for y in range(sprite.height - 1, -1, -1) for plane in range(2))
+    flask_locations = [
+        (0xc0 + (world_data.ROOM_X + world_data.TILE_WIDTH * p.col + 16) // 8) * 256
+        + 255 - (world_data.ROOM_TOP + world_data.ROW_HEIGHT * p.row + world_data.LANDING_Y)
+        for p in flasks
+    ]
+    return flasks, flask_locations, flask_planes
+
+
 def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
     def place(blob):
         bank = max((i for i, end in enumerate(ends) if end + len(blob) <= 0x8000),
@@ -1278,21 +1297,7 @@ def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
                if (e.source_room, e.source_block) == (5, 2) and e.action < 0}
     gate_items = [(room.number, gate) for room in level.rooms.values() for gate in room.gates]
     gates, loose, plates, spikes = _world_selector_maps(level, patches)
-    flasks = [p for room in level.rooms.values() for p in room.pickups if p.kind == world_data.FLASK]
-    with Image.open(ART / 'dungeon' / 'flask.png') as sprite:
-        if sprite.mode != 'P' or sprite.width != 8 or sprite.height > world_data.LANDING_Y:
-            raise ValueError('flask.png must be an eight-pixel-wide indexed sprite')
-        rows = sprite.tobytes()
-        if max(rows) > 3:
-            raise ValueError('flask.png may use palette indices 0 through 3')
-        flask_planes = bytes(
-            sum((rows[y * 8 + x] >> plane & 1) << (7 - x) for x in range(8))
-            for y in range(sprite.height - 1, -1, -1) for plane in range(2))
-    flask_locations = [
-        (0xc0 + (world_data.ROOM_X + world_data.TILE_WIDTH * p.col + 16) // 8) * 256
-        + 255 - (world_data.ROOM_TOP + world_data.ROW_HEIGHT * p.row + world_data.LANDING_Y)
-        for p in flasks
-    ]
+    flasks, flask_locations, flask_planes = _flask_tables(level)
     sword = level.sword
     rooms = {number: [] for number in level.rooms}
     for key, patch in sorted(patches.items()):
