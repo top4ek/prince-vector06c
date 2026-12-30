@@ -87,13 +87,13 @@ class WriteBootDiskTests(unittest.TestCase):
             rom=b'\x00' * (build.OVERLAY_CYLINDERS * build.CYLINDER_BYTES + 1))
 
     def test_rejects_preload_reservation_overflow(self):
-        preload_cylinders = build.ROOM_CYLINDER - 1 - build.OVERLAY_CYLINDERS
+        preload_cylinders = build.ROOM_CYLINDER - build.ASSET_CYLINDER
         self.assert_rejected(
             assets=b'\x00' * (preload_cylinders * build.CYLINDER_BYTES + 1))
 
     def test_exact_reservation_limits_write_without_overlap(self):
         rom = b'\x11' * (build.OVERLAY_CYLINDERS * build.CYLINDER_BYTES)
-        preload_cylinders = build.ROOM_CYLINDER - 1 - build.OVERLAY_CYLINDERS
+        preload_cylinders = build.ROOM_CYLINDER - build.ASSET_CYLINDER
         assets = b'\x22' * (preload_cylinders * build.CYLINDER_BYTES)
         rooms = ((1, b'\x33' * build.CYLINDER_BYTES),
                  (24, b'\x44' * build.CYLINDER_BYTES))
@@ -102,13 +102,24 @@ class WriteBootDiskTests(unittest.TestCase):
         self.assertEqual(len(disk), build.DISK_BYTES)
         start = build.CYLINDER_BYTES
         self.assertEqual(disk[start:start + len(rom)], rom)
-        asset_start = (1 + build.OVERLAY_CYLINDERS) * build.CYLINDER_BYTES
+        asset_start = build.ASSET_CYLINDER * build.CYLINDER_BYTES
         self.assertEqual(disk[asset_start:asset_start + len(assets)], assets)
         for number, blob in rooms:
             start = (build.ROOM_CYLINDER + number - 1) * build.CYLINDER_BYTES
             self.assertEqual(disk[start:start + len(blob)], blob)
         unallocated = (build.ROOM_CYLINDER + 24) * build.CYLINDER_BYTES
         self.assertFalse(any(disk[unallocated:]))
+
+    def test_directory_maps_extent_boundary_and_last_room(self):
+        assets = b'a' * 16384 + b'b' * 129
+        build.write_boot_disk(self.output, b'', assets, [(24, b'x' * 2049)])
+        disk = self.output.read_bytes()
+        directory = disk[40960:45056]
+        self.assertEqual(directory[:16], b'\0PRELOAD EDD\0\0\0\x80')
+        self.assertEqual(directory[16:32:2], bytes(range(5, 13)))
+        self.assertEqual(directory[32:50], b'\0PRELOAD EDD\x01\0\0\x02\r\0')
+        self.assertEqual(directory[64:84], b'\0ROOM24  DAT\0\0\0\x11\xb9\0\xba\0')
+        self.assertEqual(directory[96:], b'\xe5' * (4096 - 96))
 
 
 if __name__ == '__main__':

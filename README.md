@@ -173,11 +173,19 @@ The plate under the guard opens both gates in room 5; the other plates on that s
 After the first load, the combat probe can restart from its EDD cache without the floppy.
 
 To run an explicit probe build made without `--boot-disk`, use `v6emul -rom build/prototype.rom -fdd build/phases.fdd`.
-Do not mix modes: the boot-disk ROM expects assets starting at cylinder 4, while `build/phases.fdd` stores them from cylinder 0.
+Do not mix modes: the boot-disk ROM expects assets starting at cylinder 5, while `build/phases.fdd` stores them from cylinder 0.
 The profiling flags in `tools.build` select their own media.
 
-Boot disks are raw images without a filesystem.
-Cylinder 0 holds the system record and resident loader, cylinder 1 starts the game code, and cylinder 4 starts the EDD preload.
+Boot disks use Vector-06C CP/M 2.2. Cylinder 0 holds the system record and loader, cylinders 1–3 reserve game code, and cylinder 4 starts the directory.
+From the repository root, use cpmtools 2.23 with the supplied `diskdefs`:
+
+```sh
+cpmls -f vector06c prince.fdd
+cpmcp -f vector06c prince.fdd 0:preload.edd 0:room05.dat .
+```
+
+`PRELOAD.EDD` contains the EDD banks; `ROOM01.DAT` through `ROOM24.DAT` contain the room transfers.
+Browse and copy only: the loader reads fixed sectors, so moving files or defragmenting the disk breaks it.
 Room graphics for `prince.fdd` start at cylinder 18 and use compact streams for two bitplanes.
 Each room has one cylinder. After the background and mask, the next sector starts the room's object overlay. It replaces the previous room's overlay in a shared 4 KiB EDD slot.
 The probes contain only the code and EDD preload.

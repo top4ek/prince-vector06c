@@ -4,11 +4,23 @@
 
 This specification defines the current single-disk storage layout, EDD preload stream, per-room FDD data, read timing constraints and capacity policy. It applies to the stock configuration: one floppy drive, one raw 800 KiB disk image and one 256 KiB EDD. Memory mapping and runtime buffers are in `memory.md`; frame/pause budgets in `performance.md`; system boundaries in `architecture.md`.
 
+## Playable filesystem
+
+The Vector system descriptor's CP/M 2.2 disk parameter block reserves eight
+single-sided tracks (cylinders 0–3). At byte 40960 the first two of 380
+2 KiB blocks hold 128 directory entries. Each 16 KiB extent uses eight
+little-endian block numbers and counts 128-byte records, zero padded at EOF.
+Blocks 5–68 hold `PRELOAD.EDD` (cylinders 5–17); room N starts at block
+`70 + 5 × (N − 1)` and owns only the blocks needed for its sector transfers.
+Free blocks inside cylinders 4–41 are not additional free cylinders.
+The loader bypasses the directory. No save file is allocated yet.
+See the [manager commands](../../README.md) and [disk geometry](../../diskdefs).
+
 ## Audited baseline (2026-12-19)
 
 Audited tree: commit `75dc771`, tracked `prince.fdd` SHA-256 `8038af044bef9fd2acd5b336d63f57079a10694912a7d0f01c75048e46064f0d`, file size 819,200 bytes.
 
-### Physical disk format and current map
+### Physical disk format and map at the audited revision
 
 The image is a raw boot disk with no filesystem: 80 cylinders × 2 sides × 5 sectors × 1,024 B = 819,200 B. Sector addressing is one-based (`1..5`), sides are interleaved within a cylinder, and the whole cylinder is 10,240 B. The build writes the system descriptor/boot area at cylinder 0, the game code from cylinder 1, EDD preload from cylinder 4, and room data from cylinder 18.
 
@@ -69,7 +81,7 @@ Caveats from that study remain binding for planning: an EDD window is 32 KiB, so
 ## Requirements
 
 ### STOR-01 — Single raw boot disk
-The playable game must cold-boot from one raw `prince.fdd` image in drive A with one EDD, without a filesystem, second disk or mandatory extra hardware. The image must follow the Vector boot/system record convention and boot through the normal loader path. Future capacity growth must not assume a second disk without explicit owner approval and measured storage evidence.
+The playable game must cold-boot from one raw `prince.fdd` image in drive A with one EDD, without a second disk or mandatory extra hardware. The image must follow the Vector boot/system record convention, expose its resources through CP/M and boot through the normal loader path. Future capacity growth must not assume a second disk without explicit owner approval and measured storage evidence.
 
 ### STOR-02 — Authoritative on-disk map and build-enforced bounds
 The build must derive and validate the disk region map: boot/system, code reservation, EDD preload, per-room cylinders and unallocated area. It must reject overlapping regions, exceedances of cylinder/sector limits, room staging overflow and EDD preload overflow. Room metadata (`sectors`, `cylinder`, `extra`) must be generated from the same bounds used to write the image; runtime must not use hand-maintained duplicate values.
