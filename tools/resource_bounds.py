@@ -9,7 +9,8 @@ import re
 import sys
 from pathlib import Path
 
-from .build import (CYLINDER_BYTES, DISK_BYTES, OVERLAY_CYLINDERS, SECTOR_BYTES,
+from .build import (ASSET_CYLINDER, CYLINDER_BYTES, DIRECTORY_BYTES, DIRECTORY_START,
+                    DISK_BYTES, SECTOR_BYTES,
                     WORLD_ROOMS, WORLD_STAGE_BYTES, room_layout)
 from .paths import ROOT
 from .replay import Listing
@@ -148,7 +149,8 @@ def disk_map(disk, rom, preload, scene, log, slot):
     require(disk.startswith(rom, CYLINDER_BYTES) and rom[3] == (len(rom)+1023)//1024,
             'resident disk transfer')
     transfer(CYLINDER_BYTES, len(rom), rom[3]*SECTOR_BYTES, 'resident', 'startup')
-    base = (1+OVERLAY_CYLINDERS)*CYLINDER_BYTES
+    transfer(DIRECTORY_START, DIRECTORY_BYTES, DIRECTORY_BYTES, 'CP/M directory', 'disk')
+    base = ASSET_CYLINDER*CYLINDER_BYTES
     require(len(preload) == 4*32768 and disk.startswith(preload, base), 'EDD disk transfer')
     transfer(base, len(preload), len(preload), 'EDD preload', 'startup')
     records = re.findall(r'^walk_room_(\d+):\n    \.dw .*\n    \.db (\d+),(\d+),(\d+)\n'

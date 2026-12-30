@@ -22,7 +22,10 @@ DRILL_GATE_LIFT = 4
 SECTOR_BYTES = 1024
 CYLINDER_BYTES = 2 * 5 * SECTOR_BYTES
 DISK_BYTES = 80 * CYLINDER_BYTES
-OVERLAY_CYLINDERS = 3  # Code reservation; EDD banks start immediately after it.
+OVERLAY_CYLINDERS = 3
+DIRECTORY_START = (1 + OVERLAY_CYLINDERS) * CYLINDER_BYTES
+DIRECTORY_BYTES = 128 * 32
+ASSET_CYLINDER = 1 + OVERLAY_CYLINDERS + 1
 ROOM_CYLINDER = 18     # Code and all four 32 KiB EDD windows end before here.
 WORLD_ROOMS = range(1, 25)
 WORLD_OVERLAY_BYTES = 4096
@@ -1439,6 +1442,30 @@ def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
     return result
 
 
+def _write_resource(disk, entry, name, start, data):
+    """Index the loader's contiguous sectors as CP/M 2.2 extents (DSM 379)."""
+    block_size = 2048
+    extent_size = 8 * block_size
+    block, offset = divmod(start - DIRECTORY_START, block_size)
+    if offset or start < DIRECTORY_START + DIRECTORY_BYTES:
+        raise SystemExit(f'Invalid CP/M placement for {name}')
+    for extent, pos in enumerate(range(0, len(data), extent_size)):
+        if entry >= DIRECTORY_START + DIRECTORY_BYTES:
+            raise SystemExit('CP/M directory full')
+        size = min(len(data) - pos, extent_size)
+        record = bytearray(32)
+        record[1:12] = name.encode('ascii')
+        record[12] = extent
+        record[15] = (size + 127) // 128
+        for i in range((size + block_size - 1) // block_size):
+            record[16 + 2*i:18 + 2*i] = block.to_bytes(2, 'little')
+            block += 1
+        disk[entry:entry + 32] = record
+        entry += 32
+    disk[start:start + len(data)] = data
+    return entry
+
+
 def write_boot_disk(output, rom, assets, rooms=()):
     """Write the single game executable, its EDD preload and optional rooms."""
 
@@ -1469,11 +1496,12 @@ def write_boot_disk(output, rom, assets, rooms=()):
     if len(rom) > OVERLAY_CYLINDERS * CYLINDER_BYTES:
         raise SystemExit('Game executable overlaps its EDD assets')
     start = CYLINDER_BYTES
-    asset_start = (1 + OVERLAY_CYLINDERS) * CYLINDER_BYTES
+    asset_start = ASSET_CYLINDER * CYLINDER_BYTES
     if asset_start + len(assets) > ROOM_CYLINDER * CYLINDER_BYTES:
         raise SystemExit('EDD preload overlaps the room graphics')
     disk[start:start + len(rom)] = rom
-    disk[asset_start:asset_start + len(assets)] = assets
+    disk[DIRECTORY_START:DIRECTORY_START + DIRECTORY_BYTES] = b'\xe5' * DIRECTORY_BYTES
+    entry = _write_resource(disk, DIRECTORY_START, 'PRELOAD EDD', asset_start, assets)
     occupied = set()
     for number, blob in rooms:
         cylinder = _room_cylinder(number)
@@ -1483,7 +1511,7 @@ def write_boot_disk(output, rom, assets, rooms=()):
             raise SystemExit(f'Room {number} invalid cylinder payload: {len(blob)}')
         occupied.add(cylinder)
         start = cylinder * CYLINDER_BYTES
-        disk[start:start + len(blob)] = blob
+        entry = _write_resource(disk, entry, f'ROOM{number:02}  DAT', start, blob)
     output.write_bytes(disk)
 
 
@@ -1613,7 +1641,7 @@ def build(parser, args, *, level=None):
                  '-D', f'COMPACT_STRIKE={int(compact_strike)}',
                  '-D', f'HYBRID_STRIKE={int(args.hybrid_strike)}',
                  '-D', f'GUARD_DRILL={int(args.guard_drill)}', '-D', f'WALK_PROBE={int(args.walk_probe)}']
-    assets_cylinder = 1 + OVERLAY_CYLINDERS if args.boot_disk else 0
+    assets_cylinder = ASSET_CYLINDER if args.boot_disk else 0
     placement.extend(('-D', f'ASSET_CYLINDER={assets_cylinder}',
                       '-D', f'WORLD={int(bool(world))}'))
     if args.guard_drill or args.walk_probe:
