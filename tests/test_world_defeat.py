@@ -7,11 +7,11 @@ from tests.room_entry import restart_at
 from tools import replay
 from tools.profile_world import boot, start
 
-SHIFT, CTRL, DOWN, RIGHT = 160, 162, 40, 39
+SHIFT, CTRL, DOWN, LEFT, RIGHT = 160, 162, 40, 37, 39
 READY, ATTACK, DEAD = 1, 3, 6
 
 
-def defeat(session, symbols, text):
+def defeat(session, symbols, text, room, facing):
     addr = symbols.address
 
     def read(name, size=1):
@@ -32,13 +32,22 @@ def defeat(session, symbols, text):
     cold = snapshot()
     assert cold['world_sword'] == bytes([0, 3, 0, 0, 0])
     cold_display = session.frame()[2]
-    restart_at(session.request, session.run_frames, text, addr('walk_room_3'), 1, 100, 4)
+    row, guard_x = {3: (1, 188), 21: (0, 164)}[room]
+    move = RIGHT if facing == 4 else LEFT
+    kid_x = guard_x + (-29 if facing == 4 else 29)
+    target = addr(f'walk_room_{room}')
+    restart_at(session.request, session.run_frames, text, target, row, kid_x, facing)
     session.run_frames(30)
     # The guard starts one pose ahead. Dirty a flask and a guard slot so
     # preserving the previous session cannot pass the cold-entry comparison.
     guard = int.from_bytes(read('world_guard_slot', 2), 'little')
-    session.request(42, addr=guard, data=[188, 2])
-    for name, value in dict(placement_dx=0, world_sword=1, world_life=1,
+    assert int.from_bytes(read('walk_room', 2), 'little') == target
+    assert guard == addr('world_guard_state') + 2 * (room - 1)
+    session.request(42, addr=guard, data=[guard_x, 2])
+    guards = read('world_guard_state', 21 * 2)
+    dx = (kid_x - 159) % 256
+    for name, value in dict(placement_dx=dx, world_sword=1, world_life=1,
+                            walk_direction=facing, world_guard_dir=5 - facing,
                             world_kid_combat=READY, world_guard_action=ATTACK,
                             world_guard_frame=0, world_flask_state=1).items():
         session.request(42, addr=addr(name), data=[value])
@@ -50,7 +59,7 @@ def defeat(session, symbols, text):
     key(SHIFT, True)
     for frame in range(1, 81):
         if frame == 30:
-            key(RIGHT, True)
+            key(move, True)
         session.request(8)
         events.update(o['text'].split()[0] for o in session.request(110).get('overlays', []))
         hp, action, phase = read('world_life', 3)
@@ -62,10 +71,10 @@ def defeat(session, symbols, text):
                 assert frame <= 8 or struck, ('late Shift response', frame)
                 struck = True
         else:
-            assert action == DEAD and read('placement_dx') == b'\0', (frame, action)
+            assert action == DEAD and read('placement_dx')[0] == dx, (frame, action)
             if not phases or phase != phases[-1]:
                 phases.append(phase)
-        assert session.read(guard, 2) == bytes([188, 2]), frame
+        assert read('world_guard_state', len(guards)) == guards, frame
         pixels = session.frame()[2]
         if pixels != previous:
             changes.append(frame)
@@ -77,7 +86,7 @@ def defeat(session, symbols, text):
     print('Shift response', changes[0], 'worst interval', worst, 'display changes', changes)
     assert changes[0] <= 8 and worst <= 7
 
-    key(RIGHT, False)
+    key(move, False)
     key(CTRL, True)
     key(DOWN, True)
     session.run_frames(20)
@@ -102,11 +111,14 @@ local pc = GetPC()
 if pc == {symbols.address('fdd_read')} then DrawText(1, 'read ' .. GetCC(), 0, 0)
 elseif pc == {symbols.address('world_combat_tick')} then DrawText(2, 'combat ' .. GetCC(), 0, 0) end
 ''')
-        with boot(disk) as session:
-            start(session, symbols, text, 1, 0, 0)
-            session.request(51, data=True)
-            session.request(84, name='reads', path=str(script), active=True)
-            defeat(session, symbols, text)
+        for room in (3, 21):
+            for facing in (4, 1):
+                print('Room', room, 'facing', facing, flush=True)
+                with boot(disk) as session:
+                    start(session, symbols, text, 1, 0, 0)
+                    session.request(51, data=True)
+                    session.request(84, name='reads', path=str(script), active=True)
+                    defeat(session, symbols, text, room, facing)
 
 
 if __name__ == '__main__':
