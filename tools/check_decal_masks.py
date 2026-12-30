@@ -367,21 +367,35 @@ def _check_debris(level):
 
 
 def _check_payload(stored, width, groups, rows, context):
-    """Replay the pooled row-major stream: coverage, plane 0, plane 1 per phase."""
-    for variant, frames in enumerate(groups):
-        offset = 0
-        for y, row in enumerate(rows):
-            underlay = pack(bytes(c ^ (3 * variant) for c in row))
-            for phase, frame in enumerate(frames):
-                mask = stored[offset:offset + width]
-                offset += width
-                for plane in range(2):
-                    for col, coverage in enumerate(mask):
-                        value = (underlay[plane * width + col] & ~coverage) | stored[offset]
-                        if value != frame[plane][col][y]:
-                            raise AssertionError((context, variant, phase, y, plane, col))
-                        offset += 1
-        assert offset == len(stored)
+    """Restore from a compact snapshot while the underlying layer stays fixed."""
+    offset = saved_bytes = 0
+    for y, row in enumerate(rows):
+        phases = []
+        for _ in groups[0]:
+            mask = stored[offset:offset + width]
+            ink = stored[offset + width:offset + 3 * width]
+            if any(value & ~mask[i % width] for i, value in enumerate(ink)):
+                raise AssertionError((context, y, 'ink outside coverage'))
+            phases.append((mask, ink))
+            offset += 3 * width
+        phases.append((bytes(width), bytes(2 * width)))  # absent
+        # Rescan pooled masks in row order: no separate selection table.
+        selected = [i for i in range(2 * width) if any(mask[i % width] for mask, _ in phases)]
+        saved_bytes += len(selected)
+        for variant, frames in enumerate(groups):
+            base = pack(bytes(c ^ (3 * variant) for c in row))
+            saved = bytes(base[i] for i in selected)
+            expected = [bytes(col[y] for plane in frame for col in plane) for frame in frames]
+            expected.append(base)
+            for old, source in enumerate(expected):
+                for new, (mask, ink) in enumerate(phases):
+                    screen = bytearray(source)
+                    for i, value in zip(selected, saved, strict=True):
+                        screen[i] = (value & ~mask[i % width]) | ink[i]
+                    if screen != expected[new]:
+                        raise AssertionError((context, variant, old, new, y, screen.hex()))
+    assert offset == len(stored)
+    return saved_bytes
 
 
 def main():
@@ -404,6 +418,7 @@ def main():
         for tile in doors:
             _check_exit(room, tile, base, inverse, exits)
         local = set()
+        room_saved = room_full = 0
         for block in blocks:
             kind = room.kind(block)
             label = 'spikes' if kind == 2 else 'opener' if kind == world.UPRESS else 'sinking'
@@ -437,14 +452,21 @@ def main():
             data = bytes(payload)
             key = label, width, height, data
             stored = pool.setdefault(key, data)
-            _check_payload(stored, width, (normal_frames, inverse_frames), rows,
-                           (room.number, block))
+            room_saved += _check_payload(stored, width, (normal_frames, inverse_frames),
+                                         rows, (room.number, block))
+            room_full += 2 * width * height
+            sizes['phase transitions including absence'] += 2 * (len(normal_frames) + 1) ** 2
             if key not in local:
                 local.add(key)
                 sizes['room-local bytes'] += len(data)
             sizes['per-instance bytes'] += len(data)
             sizes['two-plane bytes'] += 2 * width * height * len(normal_frames)
             sizes['16-bit reference bytes'] += 2
+        for layout, size in (('selected', room_saved), ('full', room_full)):
+            sizes[f'level {layout} underlay bytes'] += size
+            peak = f'peak room {layout} underlay bytes'
+            sizes[peak] = max(sizes[peak], size)
+    sizes['additional selection bytes (rescan masks)'] = 0
     sizes['level-wide bytes'] = sum(map(len, pool.values()))
     sizes['unique phase sets'] = len(pool)
     for key in sorted(sizes):
