@@ -120,13 +120,15 @@ def _check_exit(room, tile, base, inverse, counts):
 def _check_gates(level):
     counts = Counter()
     for room in level.rooms.values():
-        views = [(g.block, 1 + 3 * (g.col + 1)) for g in room.gates]
+        views = [(g.block, 1 + 3 * (g.col + 1), g.initially_open) for g in room.gates]
         if room.left:
-            views.extend((g.row * 10, 1) for g in level.rooms[room.left].gates if g.col == 9)
+            views.extend((g.row * 10, 1, g.initially_open)
+                         for g in level.rooms[room.left].gates if g.col == 9)
         if not views:
             continue
         patches = level.room_patches(room.number)
-        for block, column in views:
+        raster = world._room_raster(room)
+        for block, column, initially_open in views:
             key = room.number, block
             kind, col, bottom, width, height, phases = world.decode_patch(patches[key])
             view = {1: 'left seam', 31: 'right seam'}.get(column, 'interior')
@@ -137,9 +139,17 @@ def _check_gates(level):
                 raise AssertionError((key, 'gate geometry'))
             counts[view] += 1
             for y in range(height):
-                # The room bake can contain bars. Only the open phase owns the backdrop.
+                # Packed columns run bottom first. Read the room, not the open phase:
+                # a baked-in bar could otherwise pass every restore comparison.
+                start = (top + height - 1 - y) * world.SCREEN_SIZE + column * 8
+                base = raster[start:start + width * 8]
+                if view != 'interior':
+                    base = bytes([raster[start - 1]]) * span
+                elif not initially_open:
+                    # The corridor continues beyond the eight-pixel post.
+                    base = bytes([raster[start + span + 8]]) * span + base[span:]
                 colors = [pixels(frame[:2], y) for frame in phases]
-                base = colors[-1]
+                counts['phase rows'] += len(phases)
                 lines, changed = [], []
                 for phase, frame in enumerate(phases):
                     source = height - 1 - y + 10 * phase
@@ -149,6 +159,12 @@ def _check_gates(level):
                                    and (x % 4 < 2 or source % 8 == 0))
                         if bit != covered:
                             raise AssertionError((key, phase, x, y, 'gate coverage'))
+                        expected = base[x]
+                        if covered:
+                            expected = 3 if x % 4 == 0 and source % 8 == 0 else 2
+                        if colors[phase][x] != expected:
+                            raise AssertionError((key, phase, x, y, 'gate color' if covered
+                                                  else 'gate underlay', expected, colors[phase][x]))
                     lines.append([c if bit else None for c, bit in zip(colors[phase], mask, strict=True)])
                     changed.append(bytes(c if bit else c ^ 3 for c, bit in zip(colors[phase], mask, strict=True)))
                 check_row(base, (colors, changed), lines, (key, y), counts)
