@@ -366,9 +366,29 @@ def _check_debris(level):
         print(f'debris {label}: {counts[label]}')
 
 
+def _check_payload(stored, width, groups, rows, context):
+    """Replay the pooled row-major stream: coverage, plane 0, plane 1 per phase."""
+    for variant, frames in enumerate(groups):
+        offset = 0
+        for y, row in enumerate(rows):
+            underlay = pack(bytes(c ^ (3 * variant) for c in row))
+            for phase, frame in enumerate(frames):
+                mask = stored[offset:offset + width]
+                offset += width
+                for plane in range(2):
+                    for col, coverage in enumerate(mask):
+                        value = (underlay[plane * width + col] & ~coverage) | stored[offset]
+                        if value != frame[plane][col][y]:
+                            raise AssertionError((context, variant, phase, y, plane, col))
+                        offset += 1
+        assert offset == len(stored)
+
+
 def main():
     counts = Counter()
     exits = Counter()
+    pool = {}
+    sizes = Counter()
     level = world.load()
     _check_gates(level)
     _check_swords(level)
@@ -383,6 +403,7 @@ def main():
         inverse = bytes(c ^ 3 for c in base)
         for tile in doors:
             _check_exit(room, tile, base, inverse, exits)
+        local = set()
         for block in blocks:
             kind = room.kind(block)
             label = 'spikes' if kind == 2 else 'opener' if kind == world.UPRESS else 'sinking'
@@ -396,6 +417,8 @@ def main():
             inverse_frames = world.decode_patch(inverted)[-1]
             assert column * 8 == x and width * 8 == world.TILE_WIDTH
             assert len(normal_frames) == (3 if kind == 2 else 2)
+            payload = bytearray()
+            rows = []
             for y in range(height):
                 start = (255 - bottom - y) * world.SCREEN_SIZE + x
                 context = room.number, block, y
@@ -406,7 +429,26 @@ def main():
                     if masks is not None and bytes(c is not None for c in line) != masks[phase][y]:
                         raise AssertionError((context, phase, 'plate coverage'))
                     lines.append(line)
-                check_row(base[start:start + world.TILE_WIDTH], frames, lines, context, counts)
+                    coverage, ink = decal(line, 0)
+                    payload.extend(coverage)
+                    payload.extend(ink)
+                rows.append(base[start:start + world.TILE_WIDTH])
+                check_row(rows[-1], frames, lines, context, counts)
+            data = bytes(payload)
+            key = label, width, height, data
+            stored = pool.setdefault(key, data)
+            _check_payload(stored, width, (normal_frames, inverse_frames), rows,
+                           (room.number, block))
+            if key not in local:
+                local.add(key)
+                sizes['room-local bytes'] += len(data)
+            sizes['per-instance bytes'] += len(data)
+            sizes['two-plane bytes'] += 2 * width * height * len(normal_frames)
+            sizes['16-bit reference bytes'] += 2
+    sizes['level-wide bytes'] = sum(map(len, pool.values()))
+    sizes['unique phase sets'] = len(pool)
+    for key in sorted(sizes):
+        print(f'plate/spike {key}: {sizes[key]}')
     for key in ('spikes', 'opener', 'sinking', 'opaque bits beyond 16',
                 'two-byte strips', 'one-byte tails'):
         if not counts[key]:
