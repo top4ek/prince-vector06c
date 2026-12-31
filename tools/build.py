@@ -1535,6 +1535,22 @@ def write_boot_disk(output, rom, assets, rooms=()):
     output.write_bytes(disk)
 
 
+def _verify_cpm(disk, preload, rooms):
+    expected = {'preload.edd': preload}
+    expected.update((f'room{number:02}.dat', blob) for number, blob in rooms)
+    with TemporaryDirectory(prefix='prince-cpm-') as tmp:
+        subprocess.run(['cpmcp', '-f', 'vector06c', str(disk), '0:*.*', tmp],
+                       cwd=ROOT, check=True)
+        names = {path.name for path in Path(tmp).iterdir()}
+        if names != expected.keys():
+            raise SystemExit(f'CP/M directory mismatch: {sorted(names ^ expected.keys())}')
+        for name, blob in expected.items():
+            records = (len(blob) + 127) // 128
+            if (Path(tmp) / name).read_bytes() != blob.ljust(records * 128, b'\0'):
+                raise SystemExit(f'CP/M export differs from build: {name}')
+    print(f'CP/M: verified {len(expected)} exported resources')
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, epilog='Without arguments, build the playable prince.fdd.')
@@ -1579,7 +1595,9 @@ def main():
                         help='zero-based LEVEL1 row for the combat or walking probe (default: 1)')
     parser.add_argument('--boot-disk', action='store_true',
                         help='build a self-contained boot disk with the EDD cache')
-    if len(sys.argv) == 1 or sys.argv[1:] == ['--profile-copy-layout']:
+    parser.add_argument('--verify-cpm', action='store_true',
+                        help='compare playable disk exports with build inputs using cpmtools')
+    if sys.argv[1:] in ([], ['--profile-copy-layout'], ['--verify-cpm']):
         from .level1 import load
         level = load()
         build(parser, parser.parse_args(['--walk-probe', '--boot-disk', *sys.argv[1:]]), level=level)
@@ -1588,6 +1606,8 @@ def main():
 
 
 def build(parser, args, *, level=None):
+    if args.verify_cpm and level is None:
+        parser.error('--verify-cpm requires the default build without other options')
     if args.profile_copy_layout and level is None:
         parser.error('--profile-copy-layout requires the default build without other options')
     phase_cache = not (args.shift_tables or args.rotate_tables or args.paired_columns)
@@ -1718,7 +1738,10 @@ def build(parser, args, *, level=None):
         disk = PRINCE_FDD if world else BUILD / (
             'prince-walk.fdd' if args.walk_probe else 'prince-combat.fdd')
         with PHASES_FDD.open('rb') as assets:
-            write_boot_disk(disk, output.read_bytes(), assets.read(loaded), rooms)
+            preload = assets.read(loaded)
+        write_boot_disk(disk, output.read_bytes(), preload, rooms)
+        if args.verify_cpm:
+            _verify_cpm(disk, preload, rooms)
         print(f'Boot disk: {disk.name} ({disk.stat().st_size} bytes)')
     else:
         disk = PHASES_FDD

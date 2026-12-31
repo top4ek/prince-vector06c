@@ -184,6 +184,9 @@ cpmls -f vector06c prince.fdd
 cpmcp -f vector06c prince.fdd 0:preload.edd 0:room05.dat .
 ```
 
+Run `python -m tools.build --verify-cpm` to rebuild `prince.fdd` and compare every
+exported file with its original build data, including zero padding to 128-byte records.
+
 `PRELOAD.EDD` contains the EDD banks; `ROOM01.DAT` through `ROOM24.DAT` contain the room transfers.
 Browse and copy only: the loader reads fixed sectors, so moving files or defragmenting the disk breaks it.
 Room graphics for `prince.fdd` start at cylinder 18 and use compact streams for two bitplanes.
