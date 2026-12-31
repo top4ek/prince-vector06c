@@ -214,16 +214,18 @@ def _world_actor_actions(seq):
                 hang_dy = world_data.SOURCE_ROW_HEIGHT - world_data.ROW_HEIGHT + 2
                 climb_dx = walk_scale(-5 * direction)
                 ledge_hand = LEDGE_HAND_DX[direction]
-                gestures = tuple(
-                    (frame,
-                     159 + ledge_hand.get(frame, 0) + (
-                         climb_dx if name == 'climb' and i >= 6 else 0),
-                     direction, -world_data.ROW_HEIGHT)
-                    if name == 'climb' and i >= 6 else
-                    (frame, 159 + ledge_hand.get(frame, 0), direction, hang_dy)
-                    if name in ('hang', 'climb') else
-                    (frame, 159, direction, hardbump[i][2]) if name == 'hardbump' and hardbump[i][2] else
-                    (frame, 159, direction) for i, frame in enumerate(frames))
+
+                def gesture(i, frame):
+                    if name in ('hang', 'climb'):
+                        x = 159 + ledge_hand.get(frame, 0)
+                        if name == 'climb' and i >= 6:
+                            return frame, x + climb_dx, direction, -world_data.ROW_HEIGHT
+                        return frame, x, direction, hang_dy
+                    if name == 'hardbump' and hardbump[i][2]:
+                        return frame, 159, direction, hardbump[i][2]
+                    return frame, 159, direction
+
+                gestures = tuple(gesture(i, frame) for i, frame in enumerate(frames))
                 yield name, is_enemy, direction, gestures
     for direction in (1, -1):
         for name, end in (('resheathe', 'fastsheathe'), ('fastsheathe', 'drinkpotion')):
