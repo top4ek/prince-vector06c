@@ -230,7 +230,7 @@ def run(proc, port):
                     break
             else:
                 raise AssertionError('careful approach did not test the edge')
-            assert x_position() == 111, x_position()
+            assert x_position() == 122, x_position()
         finally:
             key(RIGHT, False)
             key(SHIFT, False)

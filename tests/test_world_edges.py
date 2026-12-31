@@ -89,7 +89,8 @@ def check(session, addr, text, room, row, x, facing, expected, shift=0):
     elif expected == 'crouch':
         assert actions == [(IDLE, CROUCH)], trace
     elif expected == 'fall':
-        assert actions == [(FALL, 0), (IDLE, 0), (IDLE, CROUCH)], trace
+        # A one-story landing with Down held enters the crouch directly.
+        assert actions == [(FALL, 0), (IDLE, CROUCH)], trace
     else:
         assert actions[:2] == [(DESCEND, 0), (HANG, 0)] and repeat, trace
         assert all(state in (IDLE, FALL) for state, _ in actions[2:]), trace
@@ -125,7 +126,8 @@ def main():
             # Room 1: inclusive last supporting foot on each side. CTRL.S :down
             # compares d < 3 and d >= 8. Round outward on a 24/14 cell;
             # rear distances count back from the first unsupported pixel.
-            for row, lip, sign in ((1, 103, 1), (0, 91, -1)):
+            # Story 1 right edge is the visible painted lip at X=114.
+            for row, lip, sign in ((1, 114, 1), (0, 91, -1)):
                 for rear, boundary in ((False, 3), (True, 8)):
                     facing = 4 if (sign == 1) != rear else 1
                     for d in range(boundary - 1, boundary + 2):

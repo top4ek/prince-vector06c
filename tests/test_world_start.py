@@ -5,8 +5,8 @@ Run with ``python -m tests.test_world_start [path/to/boots.bin]`` after building
 Seam: the built FDD in v6emul, real RIGHT key, no state writes.  The shared
 replay tool loads the disk through its normal cold boot, holds only RIGHT on
 every vblank and records read-only diagnostics.  The expected platform edge
-comes from the canonical LEVEL1 tiles using CTRLSUBS.S CMPSPACE's floor rule,
-not from a hardcoded screen X or from the build's support table.
+comes from the visible floor surface in the room artwork at the landing line,
+not from the tile box or from the build's support table.
 """
 
 import sys
@@ -44,12 +44,17 @@ def _check(report):
     start_col = ((start_foot - level1.ROOM_X) // level1.TILE_WIDTH)
     assert 0 <= start_col < 10 and has_floor(tiles[start_col]), (
         f'start foot {start_foot} is not on a floor tile: {tiles}')
-    last = start_col
-    while last + 1 < 10 and has_floor(tiles[last + 1]):
-        last += 1
-    assert last + 1 < 10 and not has_floor(tiles[last + 1]), (
-        f'row {start_row} has no real edge after the starting platform')
-    edge = level1.ROOM_X + level1.TILE_WIDTH * (last + 1) - 1
+    # The visible platform top at walking depth includes the painted lip
+    # past the trailing post/rubble cell.  Stop where the void begins.
+    pixels = level1._room_raster(level.rooms[1])
+    y = level1.LANDING_Y + start_row * level1.ROW_HEIGHT
+    edge = start_foot
+    for x in range(start_foot + 1, level1.ROOM_X + 10 * level1.TILE_WIDTH):
+        color = pixels[y * 256 + x]
+        if color == 3:
+            edge = x
+        elif color == 0:
+            break
 
     frames = report['frames']
     assert len(frames) == 160
