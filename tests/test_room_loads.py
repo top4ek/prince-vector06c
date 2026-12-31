@@ -119,7 +119,18 @@ def check(session, text, addr, disk, level):
 
     def stage(room, row, x, direction):
         print('restart', room, row, x, direction)
-        restart_at(session.request, sample, text, addr(f'walk_room_{room}'), row, x, direction)
+        before = loads
+
+        def wait_for_reveal(limit):
+            # Waiting after reveal gives the guard in room 3 a free strike.
+            for _ in range(limit):
+                sample(1)
+                if loads > before and series[-1][-1] is not None:
+                    sample(1)  # capture a complete scan of the revealed room
+                    return
+            raise AssertionError(f'room {room} did not reveal within {limit} frames')
+
+        restart_at(session.request, wait_for_reveal, text, addr(f'walk_room_{room}'), row, x, direction)
         visible(room)
 
     labels = {key: addr(key) for key in ('world_state', 'world_life', 'walk_room')}
@@ -149,6 +160,7 @@ def check(session, text, addr, disk, level):
         sample(45)
         assert loads == before + 1
         visible(target)
+        assert session.read(labels['world_life'], 1)[0] > 0, (source, target)
 
     for number, room in sorted(level.rooms.items()):
         if number in seen:
