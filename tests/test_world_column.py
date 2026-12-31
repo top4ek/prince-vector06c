@@ -45,13 +45,14 @@ def check(session, symbols, text, arrow, initial, direction):
         session.request(47, scancode=arrow, action=0)
 
     # Top story: the post in zero-based column 5 (128..151) is part
-    # of the platform at 91..199. Compare foot contacts, not sprite anchors.
+    # of the platform at 91..210 (visible lip through X=210).
+    # Compare foot contacts, not sprite anchors.
     contacts = [foot for _, x, state, foot in trace if state == RUN and x != initial]
-    assert all(91 <= foot <= 199 for foot in contacts), trace
+    assert all(91 <= foot <= 210 for foot in contacts), trace
     assert any(128 <= foot <= 151 for foot in contacts), trace
     fall = trace[-1][3]
     if arrow == RIGHT:
-        assert contacts[0] < 128 and contacts[-1] > 151 and 200 <= fall < 224, trace
+        assert contacts[0] < 128 and contacts[-1] > 151 and 211 <= fall < 235, trace
     else:
         assert contacts[0] > 151 and contacts[-1] < 128 and 67 <= fall < 91, trace
     worst = max((b - a, a, b) for a, b in zip(changes, changes[1:]))

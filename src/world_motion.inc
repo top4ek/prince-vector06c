@@ -1599,6 +1599,16 @@ world_finish_hl:
 ; boundaries are strip-aligned. This is separate from step-off support.
 world_fit_body_pose:
     lda world_state
+    cpi 1
+    jnz world_fit_body_state
+    lda world_foot_tested
+    ora a
+    jz world_fit_body_state
+    lda world_careful_dx
+    ora a
+    rz                      ; the edge probe tests the gap with its foot
+world_fit_body_state:
+    lda world_state
     ora a
     rz
     cpi 10
@@ -1608,6 +1618,13 @@ world_fit_body_pose:
     cpi 4
     rnc
 world_fit_body_ready:
+    push h
+    call world_anchor_x
+    call world_probe_tile
+    ora a
+    pop h
+    rz                      ; past the floor cell: the edge, not a wall
+    lda world_state
     push h
     cpi 1
     jnz world_fit_flags
@@ -1832,6 +1849,11 @@ world_jump_hit:
     adi walk_anchor
     call world_probe_floor
     jc world_wall_ground
+    lda placement_dx
+    adi walk_anchor
+    call world_probe_tile
+    ora a
+    jz world_jump_air_fall
     lda world_probe_x
     mov b,a
     call world_dir_left
@@ -1844,6 +1866,7 @@ world_jump_back_right:
 world_jump_back_probe:
     call world_probe_floor
     jc world_wall_ground
+world_jump_air_fall:
     mvi a,-world_bump_back & 255
     call world_pose_shift_fwd_air
     xra a

@@ -156,7 +156,7 @@ def main():
         disk = shutil.copyfile(replay.DEFAULT_DISK, Path(temp) / 'prince.fdd')
         with boot(disk) as session:
             start(session, symbols, text, 1, 0, 0)
-            check_phases(session, symbols, text, 4, 1, 111, RIGHT, 1)
+            check_phases(session, symbols, text, 4, 1, 122, RIGHT, 1)
             check_phases(session, symbols, text, 1, 0, 85, LEFT, -1)
             for renew in (False, True):
                 check(session, symbols, text, 2, 3, RIGHT, 24, 'floor', renew)

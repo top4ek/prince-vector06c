@@ -221,8 +221,8 @@ def run(proc, port):
             wait_row(row + 1)
             assert state() == (number, row + 1, 0, x_position(), 3), state()
 
-        # Right edge, story 1 (support 8..103; right-facing anchor = foot + 8).
-        careful_edge(1, 1, 100, 111, RIGHT_DIR, RIGHT, LEFT, LEFT_DIR, True)
+        # Right edge, story 1 (visible lip 8..114; right-facing anchor = foot + 8).
+        careful_edge(1, 1, 100, 122, RIGHT_DIR, RIGHT, LEFT, LEFT_DIR, True)
         # Mirrored left edge, story 0 (support 91..200; left-facing anchor = foot - 6).
         careful_edge(1, 0, 95, 85, LEFT_DIR, LEFT, RIGHT, RIGHT_DIR, False)
 
@@ -321,7 +321,7 @@ def run(proc, port):
 
         # --- A02: run from the last support, both facings, then jumps.
         for number, row, edge_anchor, direction, keycode in (
-                (1, 1, 111, RIGHT_DIR, RIGHT),
+                (1, 1, 122, RIGHT_DIR, RIGHT),
                 (1, 0, 85, LEFT_DIR, LEFT)):
             boot()
             stage(number, edge_anchor, row, direction)
@@ -344,11 +344,11 @@ def run(proc, port):
 
         # Standing jump from the right edge: direction + a fresh Up.
         boot()
-        stage(1, 111, 1, RIGHT_DIR)
+        stage(1, 122, 1, RIGHT_DIR)
         key(RIGHT)
         key(UP)
         standing = None
-        peak = 111
+        peak = 122
         jumped = falling = False
         try:
             for _ in range(100):
@@ -366,7 +366,7 @@ def run(proc, port):
             key(UP, False)
         wait_row(2)
         assert read('world_life') == 3, 'standing edge jump was lethal'
-        standing = peak - 111
+        standing = peak - 122
 
         # Running jump toward the same edge, holding the lane from farther in.
         boot()
