@@ -1662,7 +1662,6 @@ world_fit_reach:
     jc world_fit_body_done
     cpi walk_tile_right
     jnc world_fit_body_done
-    lda world_probe_x
     call world_probe_tile
     cpi 20                  ; full masonry block, not a foreground post
     jnz world_fit_body_side
@@ -2714,21 +2713,24 @@ world_ledge_found:
     lda world_ledge_crossed
     ora a
     jz world_ledge_hang_same_room
-    ; Keep the hang anchor inside this room's raster: a right-facing
-    ; hand at 252..255 would wrap the anchor past 255, and a left-facing
-    ; hand at 0..1 would place it below zero.
+    ; The seam sample already marks the raster contact, unlike a tile
+    ; lip. Cancel frame 91's outward pixel before snapping the anchor.
     call world_dir_left
     jz world_ledge_hang_clamp_left
     lda world_ledge_hang_sample
     cpi 252
-    jc world_ledge_hang_sample_ready
+    jc world_ledge_hang_right_inset
     mvi a,251
+world_ledge_hang_right_inset:
+    dcr a
     jmp world_ledge_hang_sample_ready
 world_ledge_hang_clamp_left:
     lda world_ledge_hang_sample
     cpi 2
-    jnc world_ledge_hang_sample_ready
+    jnc world_ledge_hang_left_inset
     mvi a,2
+world_ledge_hang_left_inset:
+    inr a
     jmp world_ledge_hang_sample_ready
 world_ledge_hang_same_room:
     lda world_ledge_x
