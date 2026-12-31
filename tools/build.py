@@ -170,6 +170,18 @@ def caption(scene, label, text):
         scene.append('    .db ' + ','.join(map(str, column)))
 
 
+# Horizontal projection for the hands planted on a shelf lip. The Apple II
+# hang/climb frames keep the gripping hand at the same source-local point
+# (about rows -66..-62 above the anchor, columns 2..5 forward) while the
+# Vector room scales the shelf edge across 24-pixel tiles. After the story
+# stretch these offsets keep that hand straddling the visible lip instead
+# of lying inside the platform or in the void; off-planted frames stay 0.
+LEDGE_HAND_DX = {
+    1: {91: -1, 135: -2, 136: -2, 137: -1, 138: 0, 139: 2, 140: 3},
+    -1: {91: 1, 135: 0, 136: 0, 137: 1, 138: 0, 139: -1, 140: -2},
+}
+
+
 def _world_actor_actions(seq):
     """Frames for level interactions, independent of the locomotion cursor."""
     stoop = world_script(seq, 'stoop\n', 'standup\n')
@@ -201,12 +213,18 @@ def _world_actor_actions(seq):
                 # their hands on the ledge after stretching the room.
                 hang_dy = world_data.SOURCE_ROW_HEIGHT - world_data.ROW_HEIGHT + 2
                 climb_dx = walk_scale(-5 * direction)
-                yield name, is_enemy, direction, tuple(
-                    (frame, 159 + climb_dx, direction, -world_data.ROW_HEIGHT)
+                ledge_hand = LEDGE_HAND_DX[direction]
+                gestures = tuple(
+                    (frame,
+                     159 + ledge_hand.get(frame, 0) + (
+                         climb_dx if name == 'climb' and i >= 6 else 0),
+                     direction, -world_data.ROW_HEIGHT)
                     if name == 'climb' and i >= 6 else
-                    (frame, 159, direction, hang_dy) if name in ('hang', 'climb') else
+                    (frame, 159 + ledge_hand.get(frame, 0), direction, hang_dy)
+                    if name in ('hang', 'climb') else
                     (frame, 159, direction, hardbump[i][2]) if name == 'hardbump' and hardbump[i][2] else
                     (frame, 159, direction) for i, frame in enumerate(frames))
+                yield name, is_enemy, direction, gestures
     for direction in (1, -1):
         for name, end in (('resheathe', 'fastsheathe'), ('fastsheathe', 'drinkpotion')):
             yield name, False, direction, tuple(

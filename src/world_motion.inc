@@ -2228,7 +2228,11 @@ world_climb_down_back:
     jz world_climb_down_dir
     mvi d,-1 & 255
 world_climb_down_dir:
-    lda world_foot_x
+    ; Probe the foot at the standing anchor, not the front-step probe: the
+    ; back scan must start from the real foot contact or an edge found on
+    ; its first step hangs from the stale front-probe position.
+    call world_anchor_x
+    call world_weight_x
     sta world_ledge_probe_x
     call world_anchor_x
     sta world_ledge_origin
