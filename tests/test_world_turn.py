@@ -116,11 +116,11 @@ def check_turns(proc, port):
             assert read('world_row') == 1, 'intentional drop no longer works'
 
             # Room 1, story 1: run and Down from the last supported point
-            # (right-facing foot on the visible ledge edge at X=103)
+            # (right-facing foot on the visible ledge edge at X=114)
             # must leave the platform rather than freeze in place.
             for key in (39, 40):
                 boot()
-                place(111)
+                place(122)
                 leave_ledge(key)
 
             # The opposite open edge must also remain a regular step-off.

@@ -1594,6 +1594,32 @@ world_finish_hl:
     sta world_kid_action
     jmp store_next_pose
 
+; A = screen X. Nonzero when the foreground mask covers the walking line.
+; Clobbers A, C, D, H, L; the caller keeps its cursor on the stack.
+world_fg_at_line:
+    mov c,a
+    rrc
+    rrc
+    rrc
+    ani 1fh
+    adi world_mask / 256
+    mov h,a
+    lda world_band_base
+    adi world_land_foot_row
+    mov l,a
+    mov a,c
+    ani 7
+    mov d,a
+    mvi a,80h
+world_fg_bit:
+    dcr d
+    jm world_fg_ready
+    rrc
+    jmp world_fg_bit
+world_fg_ready:
+    ana m
+    ret
+
 ; A moving pose can reach a wall before its anchor does. Probe only
 ; when its leading edge leaves the anchor's eight-pixel strip; tile
 ; boundaries are strip-aligned. This is separate from step-off support.
@@ -1638,7 +1664,30 @@ world_fit_reach:
     jnc world_fit_body_done
     call world_probe_tile
     cpi 20                  ; full masonry block, not a foreground post
-    jz world_fit_block
+    jnz world_fit_body_side
+    ; The visible platform lip can extend into an empty cell. Only a
+    ; supported foot at that lip, with the leading edge hidden behind
+    ; foreground masonry, may overhang the block; every other anchor,
+    ; visible stone and every side-face check keeps the normal wall fit.
+    lda world_probe_x
+    sta wclip_col
+    call world_anchor_x
+    call world_probe_tile
+    ora a
+    jnz world_fit_block_restore
+    call world_anchor_x
+    call world_weight_x
+    call world_probe_floor
+    jnc world_fit_block_restore
+    lda wclip_col
+    call world_fg_at_line
+    ora a
+    jz world_fit_block_restore
+    jmp world_fit_body_done
+world_fit_block_restore:
+    lda wclip_col
+    jmp world_fit_block
+world_fit_body_side:
     ; The block's right side face is drawn 11 pixels into the cell on
     ; its right. It is stone too, so a left-facing body stops at its face.
     lda world_probe_x
@@ -1663,7 +1712,6 @@ world_fit_side_mod:
     mov c,a                 ; offset relative to the block cell
     jmp world_fit_have_block
 world_fit_block:
-    lda world_probe_x
     sui TILE_ORIGIN
 world_fit_block_mod:
     sui TILE_WIDTH
@@ -1832,6 +1880,11 @@ world_jump_hit:
     adi walk_anchor
     call world_probe_floor
     jc world_wall_ground
+    lda placement_dx
+    adi walk_anchor
+    call world_probe_tile
+    ora a
+    jz world_jump_air_fall
     lda world_probe_x
     mov b,a
     call world_dir_left
@@ -1844,6 +1897,7 @@ world_jump_back_right:
 world_jump_back_probe:
     call world_probe_floor
     jc world_wall_ground
+world_jump_air_fall:
     mvi a,-world_bump_back & 255
     call world_pose_shift_fwd_air
     xra a
@@ -2228,7 +2282,11 @@ world_climb_down_back:
     jz world_climb_down_dir
     mvi d,-1 & 255
 world_climb_down_dir:
-    lda world_foot_x
+    ; Probe the foot at the standing anchor, not the front-step probe: the
+    ; back scan must start from the real foot contact or an edge found on
+    ; its first step hangs from the stale front-probe position.
+    call world_anchor_x
+    call world_weight_x
     sta world_ledge_probe_x
     call world_anchor_x
     sta world_ledge_origin
@@ -2655,21 +2713,24 @@ world_ledge_found:
     lda world_ledge_crossed
     ora a
     jz world_ledge_hang_same_room
-    ; Keep the hang anchor inside this room's raster: a right-facing
-    ; hand at 252..255 would wrap the anchor past 255, and a left-facing
-    ; hand at 0..1 would place it below zero.
+    ; The seam sample already marks the raster contact, unlike a tile
+    ; lip. Cancel frame 91's outward pixel before snapping the anchor.
     call world_dir_left
     jz world_ledge_hang_clamp_left
     lda world_ledge_hang_sample
     cpi 252
-    jc world_ledge_hang_sample_ready
+    jc world_ledge_hang_right_inset
     mvi a,251
+world_ledge_hang_right_inset:
+    dcr a
     jmp world_ledge_hang_sample_ready
 world_ledge_hang_clamp_left:
     lda world_ledge_hang_sample
     cpi 2
-    jnc world_ledge_hang_sample_ready
+    jnc world_ledge_hang_left_inset
     mvi a,2
+world_ledge_hang_left_inset:
+    inr a
     jmp world_ledge_hang_sample_ready
 world_ledge_hang_same_room:
     lda world_ledge_x

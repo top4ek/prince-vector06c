@@ -407,7 +407,9 @@ def room_support_spans(room, row):
     pieces whose blue top can be hidden by foreground art.  A visible
     floor fragment starts a contiguous floor run through those occluded
     cells; a trailing post/rubble carries the platform to the end of its
-    tile.  A leading pillar with no visible top of its own remains air.
+    tile and, at an exposed drop, across its painted perspective lip in
+    the following empty cell.  A leading pillar with no visible top of
+    its own remains air.
     """
     pixels = _room_raster(room)
     y = LANDING_Y + row * ROW_HEIGHT
@@ -454,8 +456,23 @@ def room_support_spans(room, row):
         right = visible[-1][1]
         if kinds[last] in occluders:
             # The floor continues behind the foreground post/rubble to
-            # the end of its cell.
+            # the end of its cell.  When that cell ends at a drop, the
+            # painted perspective lip can continue into the following
+            # empty cell after a short shadow gap.
             right = right_x
+            if last + 1 < len(kinds) and kinds[last + 1] == 0:
+                limit = min(ROOM_X + 10 * TILE_WIDTH - 1, right_x + 11)
+                x = right_x + 1
+                gap = 0
+                while x <= limit:
+                    if pixels[y * SCREEN_SIZE + x] == 3:
+                        right = x
+                        gap = 0
+                    elif gap < 2:
+                        gap += 1
+                    else:
+                        break
+                    x += 1
         else:
             # A painted perspective lip may extend into the next cell.
             limit = min(ROOM_X + 10 * TILE_WIDTH - 1, right_x + 11)

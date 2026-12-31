@@ -416,7 +416,7 @@ def run(proc, port):
         assert read('world_life') == 3 and read('world_row') == 0 and x_position() < 200
 
         boot()
-        stage(1, 88, 1, RIGHT_DIR)
+        stage(1, 100, 1, RIGHT_DIR)
         key(RIGHT)
         frames(8)
         tap(UP)
