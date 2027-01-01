@@ -26,7 +26,7 @@ LEFT, UP, DOWN = 37, 38, 40
 TILE_X = (152, 176)
 TILE_Y = (222, 246)
 JOLT = range(0x11, 0x1A)
-FALLING = range(0x21, 0x27)
+FALLING = range(0x21, 0x2A)  # nine accelerated steps from room 1 to room 2
 HOLE = 0xFF
 
 
