@@ -199,8 +199,6 @@ def run(proc, port):
             neighbour = region(base, 176, 60, 200, 76)
             # Raised plate has a bright lip, then walking surface and seam.
             assert base[65][160] != base[66][160] or base[66][160] != base[67][160]
-            raised_face = base[66][152]
-            assert base[65][152] != raised_face and raised_face != base[67][152]
 
             # Plate (5,4) opens gate (5,5) while the raised plate (5,6)
             # overlaps the bottom of the gate's projected strip.
@@ -208,8 +206,12 @@ def run(proc, port):
             frames(60)
             opened = frame()
             assert region(opened, 176, 60, 200, 76) == neighbour
-            assert region(opened, 152, 65, 176, 71) == region(base, 152, 65, 176, 71), \
-                'gate animation disturbed the raised neighbouring plate'
+            # Outside the sloped tread the moving gate remains visible.
+            for y, left in enumerate((157, 156, 155, 154, 154, 154), 65):
+                assert opened[y][left:left + 17] == base[y][left:left + 17], \
+                    'gate animation disturbed the raised neighbouring plate'
+            raised_lip = region(opened, 155, 65, 159, 68)
+            joint = region(opened, 152, 65, 154, 71)
             assert region(opened, 152, 20, 173, 62) != region(base, 152, 20, 173, 62), \
                 'gate did not visibly open'
 
@@ -219,9 +221,9 @@ def run(proc, port):
             frames(20)
             pressed = frame()
             assert region(pressed, 176, 60, 200, 76) == neighbour
-            # Left lip is outside the actor sprite; it is now open floor.
-            assert pressed[66][152] != raised_face
-            assert pressed[67][152] != base[67][152]
+            # The inset lip disappears, but the left joint stays put.
+            assert region(pressed, 155, 65, 159, 68) != raised_lip
+            assert region(pressed, 152, 65, 154, 71) == joint
 
             # Leave the opener: the slab returns over the same open underlay.
             place(140)
