@@ -59,24 +59,14 @@ world_loose_broken:
     push b
     push d
     call world_loose_slot
-    jnc world_loose_supported
+    jnc world_loose_result
     mov a,m
-    ora a
-    jz world_loose_supported
-    cpi world_loose_hole_state
-    jz world_loose_gone
-    ani 0f0h
-    cpi world_loose_fall_base
-    jz world_loose_gone
-world_loose_supported:
+    ; Falling phases and the permanent hole sort above all solid states.
+    cpi world_loose_fall_state
+    cmc
+world_loose_result:
     pop d
     pop b
-    ora a                   ; clear carry
-    ret
-world_loose_gone:
-    pop d
-    pop b
-    stc
     ret
 
 ; ---------------------------------------------------------------------------
