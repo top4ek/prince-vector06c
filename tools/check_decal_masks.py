@@ -313,12 +313,15 @@ def _check_debris(level):
             if incoming:
                 support = next(r for r in range(3)
                                if room.kind(10 * r + tile.col) not in (world.SPACE, 20))
-                alternate = world._incoming_loose_patch(inverse, tile, support)
+                rest = support * world.ROW_HEIGHT + world.LANDING_Y - world.LOOSE_BOARD_ROWS
+                alternate = world._incoming_loose_patch(inverse, tile, support, [rest])
                 counts['incoming'] += 1
             else:
                 support = world._loose_support_row(room, tile)
+                rest = (world.STATUS_TOP if support is None else
+                        support * world.ROW_HEIGHT + world.LANDING_Y - world.LOOSE_BOARD_ROWS)
                 alternate = world._loose_patch(inverse, bytearray(len(art)), room, tile,
-                                               bytes(width * world.FLOOR_PROP_THICKNESS))
+                                               bytes(width * world.FLOOR_PROP_THICKNESS), [rest])
                 counts['outgoing' if support is None else 'local'] += 1
             surface = (world.STATUS_TOP if support is None else
                        world.ROOM_TOP + support * world.ROW_HEIGHT + world.LANDING_Y)
@@ -328,7 +331,7 @@ def _check_debris(level):
             variants = []
             for patch_data in (data, alternate):
                 _, col, _, columns, _, phases = world.decode_patch(patch_data)
-                last, settled = phases[world.LOOSE_FALL_STEPS:world.LOOSE_HOLE_FRAME + 1]
+                last, settled = phases[-1], phases[world.LOOSE_HOLE_FRAME]
                 if (col * 8, columns * 8, last[0], settled[:2]) != (
                         x, width, 256 - surface, (256 - surface, surface - top)):
                     raise AssertionError((key, 'debris geometry'))
@@ -348,15 +351,17 @@ def _check_debris(level):
                 counts['fragment pixels'] += sum(c is not None for c in ink)
                 counts['same-color pixels'] += sum(c == bg for c, bg in zip(ink, base))
                 counts['fragment pixels beyond 16'] += sum(c is not None for c in ink[16:])
-                if y < world.LOOSE_BOARD_ROWS:
+                if support is not None and y < world.LOOSE_BOARD_ROWS:
                     offset = (world.LOOSE_BOARD_ROWS - 1 - y) * width
                     plank = board[offset:offset + width]
-                    if any(pixels(last, y) != plank for last, _ in variants):
-                        raise AssertionError((key, y, 'last plank'))
-                    # Empty rows must re-enter settled, never with the plank back.
-                    rows = [[base, plank, settled[0]],
-                            [inverse[start:start + width], plank, settled[1]]]
-                    check_row(base, rows, [[None] * width, plank, ink], (key, y), counts)
+                    rows = [[bg, pixels(last, y), result]
+                            for bg, (last, _), result in zip(
+                                (base, inverse[start:start + width]), variants, settled, strict=True)]
+                    mask = [tone or None for tone in plank]
+                    for bg, actual, _ in rows:
+                        if actual != bytes(t or b for t, b in zip(plank, bg, strict=True)):
+                            raise AssertionError((key, y, 'last plank'))
+                    check_row(base, rows, [[None] * width, mask, ink], (key, y), counts)
                 elif settled != [base, bytes(inverse[start:start + width])]:
                     raise AssertionError((key, y, 'shaft restoration'))
     for label in ('incoming', 'outgoing', 'local', 'fragment pixels beyond 16'):

@@ -1368,6 +1368,9 @@ def _world_metadata(level, assets, patches, overlaps, overlays, disk, ends):
         'world_sight_walls:', db(sight_walls),
         'world_gate_tiles:', *(db(key) for key in gates), db((0,)),
         'world_loose_tiles:', *(db(key) for key in loose), db((0,)),
+        # B counts down from world_loose_count during the animation tick.
+        'world_loose_limits:', db(0x20 + patches[key][6] - world_data.LOOSE_FALL_FRAME
+                                  for key in reversed(loose)),
         'world_flask_tiles:', *(db((p.room, p.block)) for p in flasks), db((0,)),
         'world_flask_locations:',
         *(f'    .dw {location}' for location in flask_locations),

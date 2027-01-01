@@ -8,7 +8,7 @@
 ;   00h      intact and weight-bearing
 ;   03h..06h rattled by a landing on the same story; still solid
 ;   11h..19h contact phases 1..9; still solid until phase 10
-;   21h..26h the board has left the surface: no support, no passage
+;   21h..2fh falling until the per-board impact phase; no support
 ;   0ffh     hole; the board is gone and rubble rests on the lower lip
 ;
 ; Apple II: SHAKEM wiggles every loose board on the landing story
@@ -20,19 +20,17 @@
 ; starts showing the board below the walkway.
 ;
 ; The matching patch frames live in world_patches.inc (world_patch_loose)
-; and the artwork in level1._loose_patch (0 intact, 1..6 falling,
-; 7 hole with rubble on the real support, 8/9 rattle).
+; and the artwork in level1._loose_patch.
 
 world_loose_rattle_state = 3
 world_loose_rattle_last = world_loose_rattle_state + 4 - 1
 world_loose_jolt_base = 010h
 world_loose_detach = 10            ; MOVER.S loosetimer
-world_loose_fall_last = 026h
 world_loose_fall_base = 020h       ; after ani 0f0h; first step 021h
 world_loose_fall_state = 021h      ; first visible falling step
 world_loose_hole_state = 0ffh
-world_loose_hole_frame = 7
-world_loose_rattle_frame = 8
+world_loose_hole_frame = 1
+world_loose_rattle_frame = 2
 
 ; The exit door uses the same one-step-per-pose cadence. world_exit_open
 ; stays the boolean passage flag; world_exit_lift is the visible frame.
@@ -61,24 +59,14 @@ world_loose_broken:
     push b
     push d
     call world_loose_slot
-    jnc world_loose_supported
+    jnc world_loose_result
     mov a,m
-    ora a
-    jz world_loose_supported
-    cpi world_loose_hole_state
-    jz world_loose_gone
-    ani 0f0h
-    cpi world_loose_fall_base
-    jz world_loose_gone
-world_loose_supported:
+    ; Falling phases and the permanent hole sort above all solid states.
+    cpi world_loose_fall_state
+    cmc
+world_loose_result:
     pop d
     pop b
-    ora a                   ; clear carry
-    ret
-world_loose_gone:
-    pop d
-    pop b
-    stc
     ret
 
 ; ---------------------------------------------------------------------------
@@ -98,7 +86,13 @@ world_loose_step:
     jz world_loose_step_next
     cpi world_loose_jolt_base + world_loose_detach - 1
     jz world_loose_step_drop
-    cpi world_loose_fall_last
+    push h
+    lxi h,world_loose_limits-1
+    mov e,b
+    mvi d,0
+    dad d
+    cmp m
+    pop h
     jz world_loose_step_hole
     cpi world_loose_rattle_last
     jz world_loose_step_end

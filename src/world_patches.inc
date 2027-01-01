@@ -5,7 +5,7 @@
 ;   1..31    gate;  frame = lift >> 1 (8 frames, 0 closed .. 7 open)
 ;   32..63   plate; frame = world_plate_state (0 raised, 1 pressed)
 ;   96..127  spike;  frame = 0 retracted, 1 moving, 2 fully raised
-;   128..191 loose; frame 0 intact, 1..6 falling, 7 hole, 8/9 rattle.
+;   128..191 loose; frame 0 intact, 1 hole, 2/3 rattle, 4 onward falling.
 ;            A board that falls into the linked room below shares this
 ;            selector, so its receiving-room patch animates the same plank.
 ;   254      exit;   frame = world_exit_lift (0 closed .. 4 open)
@@ -308,13 +308,13 @@ world_patch_loose:
     adi world_loose_rattle_frame
     ret
 world_patch_loose_fall:
-    ani 0fh                 ; falling state low nibble = frame index
+    sui world_loose_fall_state - 4
     ret
 
 world_patch_sword:
     lda world_sword
     ret
 world_patch_loose_gone:
-    mvi a,7
+    mvi a,world_loose_hole_frame
     ret
 

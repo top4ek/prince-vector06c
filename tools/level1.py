@@ -56,8 +56,8 @@ Frame semantics:
   * gate: frames 0..6 = lifting bars, 7 = fully open
   * exit: frames 0..3 = door rising, 4 = fully open (PNG stairs)
   * sword: frame 0 = present, 1 = taken
-  * board: frame 0 = intact floor, 1..6 = falling plank, 7 = clean hole
-    with rubble on the first real support, 8/9 = rattle
+  * board: 0 intact, 1 hole with rubble on support, 2/3 rattle,
+    4 onward falling plank (one frame per simulation step)
   * spikes: frame 0 = retracted, 1 = extending, 2 = raised
   * plate: frame 0 = raised slab, 1 = pressed flush
   * linked debris: frame 0 = absent, 1 = fragments on the receiving floor
@@ -254,19 +254,29 @@ class Level:
     def _room_asset(self, room):
         inherited = tuple(g for g in self.rooms[room.left].gates if g.col == 9) if room.left else ()
         incoming = []
+        paths = []
         for source in self.rooms.values():
             for loose in source.loose:
                 row = _loose_support_row(source, loose)
                 dest = source
                 visited = {source.number}
+                depth = 0
                 while row is None and dest.down and dest.down not in visited:
                     dest = self.rooms[dest.down]
+                    depth += 1
                     visited.add(dest.number)
                     row = next((r for r in range(3)
                                 if dest.kind(10 * r + loose.col) not in (SPACE, 20)), None)
-                if row is not None and dest.number == room.number != source.number:
-                    incoming.append((loose, row))
-        return build_room_asset(room, inherited, tuple(incoming))
+                if room.number not in (source.number, dest.number):
+                    continue
+                surface = (depth * STATUS_TOP + row * ROW_HEIGHT + LANDING_Y
+                           if row is not None else (depth + 1) * STATUS_TOP + LOOSE_BOARD_ROWS)
+                path = _loose_path(loose, surface)
+                if room.number == source.number:
+                    paths.append((loose, path))
+                elif row is not None:
+                    incoming.append((loose, row, tuple(y - depth * STATUS_TOP for y in path)))
+        return build_room_asset(room, inherited, tuple(incoming), tuple(paths))
 
     @property
     def patches(self):
@@ -834,14 +844,27 @@ def _erase_baked_flasks(pixels, room, mask=None):
 #
 # Frame layout (version-2 per-frame rectangles):
 #   0        intact floor / plank
-#   1..6     plank falling; each frame covers the previous plank position
-#   7        clean hole plus debris on the first real support below
-#   8/9      rattle up/down
+#   1        clean hole plus debris on the first real support below
+#   2/3      rattle up/down
+#   4..      falling plank, including off-screen steps
 LOOSE_BOARD_ROWS = 6
-LOOSE_FALL_STEPS = 6
-LOOSE_HOLE_FRAME = 1 + LOOSE_FALL_STEPS
-LOOSE_RATTLE_FRAME = LOOSE_HOLE_FRAME + 1
-LOOSE_FRAMES = LOOSE_RATTLE_FRAME + 2
+LOOSE_HOLE_FRAME = 1
+LOOSE_FALL_FRAME = 4
+
+
+def _loose_path(loose, surface):
+    """Integrate in original story units before projecting into either room."""
+    origin = loose.row * ROW_HEIGHT + FLOOR_PROP_TOP
+    landing = surface - LOOSE_BOARD_ROWS
+    distance = speed = 0
+    path = []
+    while origin + distance * ROW_HEIGHT // SOURCE_ROW_HEIGHT < landing:
+        speed = min(speed + 3, 29)
+        distance += speed
+        path.append(min(landing, origin + distance * ROW_HEIGHT // SOURCE_ROW_HEIGHT))
+    if not 1 <= len(path) <= 15:
+        raise ValueError(f'fall outside state nibble: {loose}, {surface}')
+    return tuple(path)
 
 @lru_cache(maxsize=1)
 def _loose_board_pixels():
@@ -896,7 +919,9 @@ def _loose_draw_board(tile, tile_top, board_top, width, board):
         if tile_top <= y < tile_top + tile_rows:
             dest = (y - tile_top) * width * 8
             src = row * width * 8
-            tile[dest:dest + width * 8] = board[src:src + width * 8]
+            for x in range(TILE_WIDTH):
+                if board[src + x]:
+                    tile[dest + x] = board[src + x]
 
 
 def _tile_frame(tile, byte_col, top, width, height):
@@ -908,7 +933,7 @@ def _tile_frame(tile, byte_col, top, width, height):
     return _frame_from_screen(screen, byte_col, top, width, height)
 
 
-def _loose_patch(pixels, foreground, room, loose, intact):
+def _loose_patch(pixels, foreground, room, loose, intact, path):
     """Intact floor, rattle, and a plank falling to the real support below.
 
     The room background has the loose block cut out already, so frame 0
@@ -925,11 +950,9 @@ def _loose_patch(pixels, foreground, room, loose, intact):
     support = _loose_support_row(room, loose)
     if support is None:
         bottom = STATUS_TOP
-        landing = bottom - LOOSE_BOARD_ROWS
     else:
         surface = ROOM_TOP + ROW_HEIGHT * support + LANDING_Y
         bottom = surface
-        landing = surface - LOOSE_BOARD_ROWS
     for y in range(top, top + FLOOR_PROP_THICKNESS):
         start = y * SCREEN_SIZE + byte_col * 8
         foreground[start:start + width * 8] = bytes(width * 8)
@@ -948,26 +971,7 @@ def _loose_patch(pixels, foreground, room, loose, intact):
     rest[TILE_WIDTH:TILE_WIDTH + len(intact)] = intact
     add(canvas_top, rest_bottom, rest)
 
-    # 1..6: the plank falls; frame 0 covers the whole old floor, later frames
-    # start at the previous plank top to erase it before drawing the new one.
-    previous = canvas_top
-    distance = landing - top
-    for step in range(LOOSE_FALL_STEPS):
-        board_top = top + distance * (step + 1) // LOOSE_FALL_STEPS
-        frame_top = previous
-        frame_bottom = board_top + LOOSE_BOARD_ROWS
-        if step == 0:
-            frame_bottom = max(frame_bottom, rest_bottom)
-        frame_bottom = min(frame_bottom, bottom)
-        if frame_bottom <= frame_top:
-            frame_bottom = frame_top + 1
-        tile = _loose_rect(pixels, byte_col, frame_top, width,
-                           frame_bottom - frame_top)
-        _loose_draw_board(tile, frame_top, board_top, width, board)
-        add(frame_top, frame_bottom, tile)
-        previous = board_top
-
-    # 7: clean hole down to the receiving floor, with rubble only on it.
+    # Clean hole down to the receiving floor, with rubble only on it.
     tile = _loose_rect(pixels, byte_col, canvas_top, width, bottom - canvas_top)
     if support is not None:
         for x in range(2, width * 8, 3):
@@ -976,14 +980,27 @@ def _loose_patch(pixels, foreground, room, loose, intact):
             tile[(surface - 2 - canvas_top) * width * 8 + x] = 3
     add(canvas_top, bottom, tile)
 
-    # 8/9: use the intact frame as the stationary backdrop in both phases.
+    # Use the intact frame as the stationary backdrop in both phases.
     for offset in (-1, 1):
         add(canvas_top, rest_bottom, _loose_rattle(rest, offset))
 
+    _fall_frames(pixels, byte_col, width, board, path, canvas_top, bottom, add, rest_bottom)
     return _patch_rects(4, byte_col, width, frames)
 
 
-def _incoming_loose_patch(pixels, loose, support_row):
+def _fall_frames(pixels, byte_col, width, board, path, top, bottom, add, erase_to):
+    previous = top
+    for y in path:
+        start = min(previous, bottom - 1)
+        end = min(bottom, max(start + 1, erase_to, y + LOOSE_BOARD_ROWS))
+        tile = _loose_rect(pixels, byte_col, start, width, end - start)
+        _loose_draw_board(tile, start, y, width, board)
+        add(start, end, tile)
+        previous = max(top, y)
+        erase_to = top
+
+
+def _incoming_loose_patch(pixels, loose, support_row, path):
     """Frames for a board that falls into the room below.
 
     The owner room's patch shows the plank leave its surface and the clean
@@ -1009,24 +1026,15 @@ def _incoming_loose_patch(pixels, loose, support_row):
         _loose_rect(pixels, byte_col, ROOM_TOP, width, 1),
         byte_col, ROOM_TOP, width, 1))
     frames.append(empty)                    # 0: the board is still upstairs
-    previous = ROOM_TOP
-    for step in range(1, LOOSE_FALL_STEPS + 1):
-        board_top = (ROOM_TOP + (rest - ROOM_TOP) * (step - 1)
-                     // (LOOSE_FALL_STEPS - 1))
-        frame_bottom = min(board_top + LOOSE_BOARD_ROWS, surface)
-        tile = _loose_rect(pixels, byte_col, previous, width,
-                           frame_bottom - previous)
-        _loose_draw_board(tile, previous, board_top, width, board)
-        add(previous, frame_bottom, tile)
-        previous = board_top
-    # 7: fragments on the support.  Redraw the last plank position first so
+    # Fragments on the support. Redraw the last plank position first so
     # the debris replaces the board instead of appearing underneath it.
     tile = _loose_rect(pixels, byte_col, rest, width, surface - rest)
     for y, step, tone in ((surface - 2, 4, 3), (surface - 1, 3, 2)):
         for x in range(2, TILE_WIDTH - 1, step):
             tile[(y - rest) * width * 8 + x] = tone
     add(rest, surface, tile)
-    frames.extend((empty, empty))           # 8/9: rattle, still upstairs
+    frames.extend((empty, empty))
+    _fall_frames(pixels, byte_col, width, board, path, ROOM_TOP, surface, add, ROOM_TOP)
     return _patch_rects(4, byte_col, width, frames)
 
 
@@ -1101,7 +1109,7 @@ def _exit_byte_col(col):
 
 
 @lru_cache(maxsize=24)
-def build_room_asset(room, inherited=(), incoming=()):
+def build_room_asset(room, inherited, incoming, paths):
     """Build one room's background, coverage and dynamic patches."""
     pixels = bytearray(_room_raster(room))
     mask = bytearray(_room_raster(room, foreground=True))
@@ -1168,12 +1176,12 @@ def build_room_asset(room, inherited=(), incoming=()):
         top = ROOM_TOP + ROW_HEIGHT * pickup.row + LANDING_Y - 12
         patches[(room.number, pickup.block)] = _sword_patch(pixels, byte_col, top)
         rects.append((byte_col * 8, top, 32, 18))
-    for loose in room.loose:
+    for loose, path in paths:
         patches[(room.number, loose.block)] = _loose_patch(
-            pixels, mask, room, loose, loose_intact[loose.block])
-    for loose, row in incoming:
+            pixels, mask, room, loose, loose_intact[loose.block], path)
+    for loose, row, path in incoming:
         key = room.number, loose.room, loose.block
-        patches[key] = _incoming_loose_patch(pixels, loose, row)
+        patches[key] = _incoming_loose_patch(pixels, loose, row, path)
     for block in range(30):
         kind = room.kind(block)
         if kind not in (2, DPRESS, PRESS, UPRESS):
