@@ -1068,60 +1068,30 @@ PLATE_SINK = 3
 PLATE_SLAB_ROWS = 6
 
 
-def _plate_slab():
-    surface = [
-        bytes((3,)) * TILE_WIDTH,
-        bytes((2,)) * TILE_WIDTH,
-        bytes((1,)) * TILE_WIDTH,
-    ]
-    face = bytearray(bytes((2,)) * TILE_WIDTH)
-    for x in range(0, TILE_WIDTH, 8):
-        face[x] = 1
-    rows = surface + [bytes(face), bytes((2,)) * TILE_WIDTH,
-                      bytes((1,)) * TILE_WIDTH]
-    assert len(rows) == PLATE_SLAB_ROWS
-    return rows
-
-
 def _plate_patch(pixels, byte_col, floor, opener=False):
-    """Raised plate whose surface and front face sink flush with the floor.
-
-    ``floor`` is the tile's floor-prop top.  The nine-row rectangle starts
-    three rows above the walking line, so the released frame shows the slab
-    raised and the pressed frame (``opener``: plain floor) shows it sunk.
-    Returns the encoded patch and each frame's opaque pixel rows in VRAM
-    row order (bottom row first), aligned with plane columns.
-    """
-    width, height = 3, 9
-    top = floor + (LANDING_Y - FLOOR_PROP_TOP) - PLATE_SINK
-    x = byte_col * 8
-    span = width * 8
-    up, down = bytearray(pixels), bytearray(pixels)
-    slab_rows = []
-    for row, line in enumerate(_plate_slab()):
-        start = (top + row) * 256 + x
-        up[start:start + span] = line
-        slab_rows.append(row)
-        if not opener:
-            pressed = start + PLATE_SINK * SCREEN_SIZE
-            down[pressed:pressed + span] = line
-
-    def mask_rows(rows):
-        out = [bytearray(span) for _ in range(height)]
-        for row in rows:
-            # Screen row ``top + row`` is VRAM row ``dest_top + height - 1 - row``;
-            # decoded frame columns list rows bottom-to-top starting at dest_top.
-            dest_row = height - 1 - row
-            if 0 <= dest_row < height:
-                out[dest_row][:] = b'\1' * span
-        return tuple(bytes(row) for row in out)
-
-    up_mask = mask_rows(slab_rows)
-    down_mask = mask_rows(()) if opener else mask_rows(
-        tuple(row + PLATE_SINK for row in slab_rows))
-    patch = _patch(7, byte_col, top, width, height,
-                   tuple(_frame_from_screen(p, byte_col, top, width, height) for p in (up, down)))
-    return patch, (up_mask, down_mask)
+    """Inset the tread between fixed joints, following the floor perspective."""
+    width = TILE_WIDTH // 8
+    height = PLATE_SLAB_ROWS + PLATE_SINK
+    top = floor + LANDING_Y - FLOOR_PROP_TOP - PLATE_SINK
+    frames, masks = [], []
+    for pressed in (False, True):
+        screen = bytearray(pixels)
+        mask = [bytes(TILE_WIDTH)] * height
+        if not (pressed and opener):
+            # The raised tread has a lit lip and a short vertical face.
+            # A sunk closer shows a dark recess, not a second raised lip.
+            colors = (1, 1, 2, 3, 3, 1) if pressed else (2, 3, 3, 2, 2, 1)
+            for row, color in enumerate(colors):
+                y = row + (PLATE_SINK if pressed else 0)
+                left = 5 - min(row, 3)
+                start = (top + y) * SCREEN_SIZE + byte_col * 8 + left
+                line = bytearray([color]) * (TILE_WIDTH - 7)
+                line[0] = line[-1] = 1
+                screen[start:start + len(line)] = line
+                mask[height - 1 - y] = bytes(left) + bytes([1]) * len(line) + bytes(7 - left)
+        frames.append(_frame_from_screen(screen, byte_col, top, width, height))
+        masks.append(tuple(mask))
+    return _patch(7, byte_col, top, width, height, tuple(frames)), tuple(masks)
 
 
 
