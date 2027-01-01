@@ -39,7 +39,8 @@ def check_generated_overlaps():
     gates, loose, plates, spikes = build._world_selector_maps(level, patches)
     for index, (key, trailer_offset) in enumerate(descriptors):
         other = pair_keys[1] if key == pair_keys[0] else pair_keys[0]
-        assert decorated[key][0] == 0x80 | (index * 2)
+        assert decorated[key][0] & 0x7e == index * 2
+        assert decorated[key][0] & 1 == patches[key][0] & 1
         blob = decorated[key]
         assert blob[trailer_offset] == build._world_patch_selector(
             other, patches[other], level, gates, loose, plates, spikes)
@@ -104,6 +105,19 @@ def check_generated_overlaps():
 
     for key in pair_keys:
         assert strips(decorated_art, descriptors_art, key) != strips(decorated, descriptors, key), key
+
+    # A moving layer misses its neighbour in frame zero, then intersects.
+    # Selecting from either direction must retain the empty frame slot.
+    moving = bytearray(recoloured[art_key])
+    moving[7] = 0
+    mixed, entries = build._prepare_world_overlaps(
+        level, assets, {**patches, art_key: bytes(moving)})
+    other, = (key for key in pair_keys if key != art_key)
+    assert correction_rect(mixed, entries, art_key) == (0, 0)
+    assert not mixed[art_key][0] & 1
+    stream = strips(mixed, entries, other)
+    assert stream[7:9] == bytes(2)
+    assert stream[9:11] == bytes((strip_top, strip_height))
 
     # Duplicate the upper rectangle so the lower patch needs two neighbours.
     lower, upper = pair_keys
