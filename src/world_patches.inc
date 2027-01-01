@@ -101,6 +101,7 @@ world_patch_asset:
     mov c,b                 ; whole frames to skip
 world_patch_skip_frame:
     call world_patch_frame_header
+    jz world_patch_next_frame
     lda world_patch_width
     mov e,a
     lda world_patch_kind
@@ -123,12 +124,14 @@ world_patch_skip_run:
     jnz world_patch_skip_run
     dcr b
     jnz world_patch_skip_col
+world_patch_next_frame:
     dcr c
     jnz world_patch_skip_frame
 
 ; HL -> selected frame. Write 2*Width column streams bottom-to-top.
 world_patch_stream:
     call world_patch_frame_header
+    rz                      ; empty correction: caller restores overlay mapping
     lda world_patch_width
     sta world_patch_pages
     lda world_patch_first
@@ -197,7 +200,7 @@ world_patch_store_page:
     ani 80h
     rz
     lda world_patch_version
-    ani 7fh
+    ani 7eh                 ; strip descriptor flag and version parity
     mov e,a
     mvi d,0
     mvi a,world_tables_edd
@@ -235,7 +238,7 @@ world_patch_store_page:
 ; with its own VRAM row and height so falling objects stream short spans.
 world_patch_frame_header:
     lda world_patch_version
-    cpi 2
+    ani 1                   ; odd = shared rectangle, even = per-frame
     rnz
     mov a,m
     sta world_patch_row
@@ -243,6 +246,7 @@ world_patch_frame_header:
     mov a,m
     sta world_patch_height
     inx h
+    ora a                   ; Z = disjoint correction, no runs to consume
     ret
 
 ; A = selector. Return A = frame index.

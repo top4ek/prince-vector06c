@@ -1231,13 +1231,13 @@ def _prepare_world_overlaps(level, assets, patches):
             result = (_combine_overlap_frames(p_bc, p_width, fp, q_bc, q_width, fq)
                       if p_lower else
                       _combine_overlap_frames(q_bc, q_width, fq, p_bc, p_width, fp))
-            if result is None:
-                raise SystemExit(f'Overlap {pkey}/{qkey} has no common rows for frames {pf}/{qf}')
-            return result
+            # Keep neighbour indices stable. Empty v2 frames have no runs.
+            return result if result is not None else (0, 0, ())
 
         original = patches[pkey]
         descriptor_index = len(descriptors)
-        marker = 0x80 | (descriptor_index * 2)
+        # Descriptor offsets are even; bit 0 retains the frame format.
+        marker = 0x80 | (descriptor_index * 2) | (original[0] & 1)
         if marker > 0xff:
             raise SystemExit('Too many overlap descriptors')
         trailer_length = 1 + 2 * len(p_frames)
