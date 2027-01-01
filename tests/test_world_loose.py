@@ -213,13 +213,25 @@ def run(proc, port):
             # while room 1 is still on screen, not room 2's floor at the same X/Y.
             assert any(img.count((0, 0, 0)) > intact.count((0, 0, 0)) + 100
                        for img in fall_frames), 'the plank left no visible opening'
+
+            # Room 2, column 6: the landing sprite briefly covers the middle
+            # of the debris row just above the first walkway (y=150).
+            def visible_chips():
+                row = crop(cmd(-3), TILE_X, (149, 150))
+                return [x for x, pixel in enumerate(row) if pixel == (128, 128, 128)]
+
+            settled = visible_chips()
+            assert settled == [2, 5, 8, 11, 14, 17, 20], settled
+            for _ in range(40):
+                frames(1)
+                chips = visible_chips()
+                if chips != settled:
+                    assert chips == [2, 5, 17, 20], chips
+                    break
+            else:
+                raise AssertionError('landing never covered the lower walkway debris')
             frames(40)
-            # The board above room 2 column 6 lands at its first walkway
-            # (y=150). Its fragments span the strip and alternate stone tones.
-            debris = crop(cmd(-3), TILE_X, (148, 150))
-            chips = [x for x in range(24) if debris[24 + x] == (128, 128, 128)]
-            # Only the chips not covered by the falling sprite are visible.
-            assert chips == [2, 8, 11, 20], f'wrong chips on the lower walkway: {chips}'
+            assert visible_chips() == settled, 'landing damaged the debris row'
 
             # Leave before separation; watch the board detach behind us.
             cmd(6)
